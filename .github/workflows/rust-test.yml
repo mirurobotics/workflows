@@ -8,9 +8,11 @@ on:
         type: string
         default: "ubuntu-latest"
       rusttools-rev:
-        description: "rusttools commit to install lint-imports from"
+        description: >-
+          rusttools commit to install lint-imports from; empty reads
+          [workspace.metadata.rusttools] rev from the caller's Cargo.toml
         type: string
-        required: true
+        default: ""
 
 jobs:
   rust-test:
@@ -40,9 +42,15 @@ jobs:
         env:
           RUSTTOOLS_REV: ${{ inputs.rusttools-rev }}
         run: |
+          rev="$RUSTTOOLS_REV"
+          if [ -z "$rev" ]; then
+            rev=$(cargo metadata --no-deps --format-version 1 |
+              jq -r '.metadata.rusttools.rev // empty')
+          fi
+          : "${rev:?set [workspace.metadata.rusttools] rev in Cargo.toml}"
           cargo install --locked lint-imports \
             --git https://github.com/mirurobotics/rusttools \
-            --rev "$RUSTTOOLS_REV"
+            --rev "$rev"
 
       - name: Run Tests & Check Coverage
         run: lint-imports covgate
