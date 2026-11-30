@@ -31,9 +31,8 @@ jobs:
         with:
           node-version: '24'
 
-      # Repos without a lockfile fetch Redocly through npx instead.
       - name: Install Node Dependencies
-        run: if [ -f package-lock.json ]; then npm ci; fi
+        run: npm ci
 
       # The lint script installs its pinned spectools, so local runs match CI.
       - name: Run Linters
