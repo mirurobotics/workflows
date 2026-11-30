@@ -7,6 +7,22 @@ on:
         description: "Runner label"
         type: string
         default: "ubuntu-latest"
+      specs:
+        description: "Whitespace-separated spec paths or globs (** allowed)"
+        type: string
+        required: true
+      stainless:
+        description: "Whitespace-separated <spec>=<Stainless config> pairs"
+        type: string
+        default: ""
+      redocly-config:
+        description: "Redocly config path"
+        type: string
+        default: ".redocly.yaml"
+      spectools-version:
+        description: "spectools release to lint with"
+        type: string
+        default: "0.1.0"
 
 jobs:
   spec-lint:
@@ -31,9 +47,46 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install Node Dependencies
+      - name: Install spectools
+        env:
+          SPECTOOLS_VERSION: ${{ inputs.spectools-version }}
+        run: |
+          python3 -m pip install "spectools @ git+https://github.com/mirurobotics/spectools@v$SPECTOOLS_VERSION"
+
+      # The caller's lockfile pins Redocly, so local runs use the same version.
+      - name: Install Redocly
         run: npm ci
 
-      # The lint script installs its pinned spectools, so local runs match CI.
-      - name: Run Linters
-        run: ./scripts/lint.sh
+      - name: Find Specs
+        id: find-specs
+        env:
+          SPECS: ${{ inputs.specs }}
+        run: |
+          shopt -s globstar nullglob
+          # shellcheck disable=SC2206 # split and expand the globs
+          specs=($SPECS)
+          if [ "${#specs[@]}" -eq 0 ]; then
+              echo "No specs match: $SPECS"
+              exit 1
+          fi
+          printf '%s\n' "${specs[@]}" > "$RUNNER_TEMP/specs"
+
+      - name: Lint with spectools
+        env:
+          STAINLESS: ${{ inputs.stainless }}
+        run: |
+          mapfile -t specs < "$RUNNER_TEMP/specs"
+          stainless=()
+          for pair in $STAINLESS; do
+              stainless+=(--stainless "$pair")
+          done
+          spectools lint "${specs[@]}" "${stainless[@]}"
+
+      # Runs even when spectools fails, so one push shows both linters' findings.
+      - name: Lint with Redocly
+        if: ${{ !cancelled() && steps.find-specs.outcome == 'success' }}
+        env:
+          REDOCLY_CONFIG: ${{ inputs.redocly-config }}
+        run: |
+          mapfile -t specs < "$RUNNER_TEMP/specs"
+          npx --no-install @redocly/cli lint --config "$REDOCLY_CONFIG" "${specs[@]}"
