@@ -55,7 +55,6 @@ jobs:
 
       # Runs before npm ci, so ** globs never reach into node_modules.
       - name: Find Specs
-        id: find-specs
         env:
           SPECS: ${{ inputs.specs }}
         run: |
@@ -78,6 +77,7 @@ jobs:
 
       # The caller's lockfile pins Redocly, so local runs use the same version.
       - name: Install Redocly
+        id: install-redocly
         run: npm ci
 
       - name: Lint with spectools
@@ -93,7 +93,7 @@ jobs:
 
       # Runs even when spectools fails, so one push shows both linters' findings.
       - name: Lint with Redocly
-        if: ${{ !cancelled() && steps.find-specs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install-redocly.outcome == 'success' }}
         env:
           REDOCLY_CONFIG: ${{ inputs.redocly-config }}
         run: |
