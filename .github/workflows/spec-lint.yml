@@ -1,0 +1,40 @@
+name: Spec Lint
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: "Runner label"
+        type: string
+        default: "ubuntu-latest"
+
+jobs:
+  spec-lint:
+    timeout-minutes: 10
+    name: spec-lint
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
+
+      # Repos without a lockfile fetch Redocly through npx instead.
+      - name: Install Node Dependencies
+        run: if [ -f package-lock.json ]; then npm ci; fi
+
+      # The lint script installs its pinned spectools, so local runs match CI.
+      - name: Run Linters
+        run: ./scripts/lint.sh
