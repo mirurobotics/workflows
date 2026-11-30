@@ -53,23 +53,32 @@ jobs:
         run: |
           python3 -m pip install "spectools @ git+https://github.com/mirurobotics/spectools@$SPECTOOLS_REV"
 
-      # The caller's lockfile pins Redocly, so local runs use the same version.
-      - name: Install Redocly
-        run: npm ci
-
+      # Runs before npm ci, so ** globs never reach into node_modules.
       - name: Find Specs
         id: find-specs
         env:
           SPECS: ${{ inputs.specs }}
         run: |
+          set -f
+          # shellcheck disable=SC2206 # split into patterns without globbing
+          patterns=($SPECS)
+          set +f
           shopt -s globstar nullglob
-          # shellcheck disable=SC2206 # split and expand the globs
-          specs=($SPECS)
-          if [ "${#specs[@]}" -eq 0 ]; then
-              echo "No specs match: $SPECS"
-              exit 1
-          fi
+          specs=()
+          for pattern in "${patterns[@]}"; do
+              # shellcheck disable=SC2206 # expand the glob
+              matches=($pattern)
+              if [ "${#matches[@]}" -eq 0 ]; then
+                  echo "No specs match: $pattern"
+                  exit 1
+              fi
+              specs+=("${matches[@]}")
+          done
           printf '%s\n' "${specs[@]}" > "$RUNNER_TEMP/specs"
+
+      # The caller's lockfile pins Redocly, so local runs use the same version.
+      - name: Install Redocly
+        run: npm ci
 
       - name: Lint with spectools
         env:
