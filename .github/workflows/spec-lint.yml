@@ -62,6 +62,10 @@ jobs:
           # shellcheck disable=SC2206 # split into patterns without globbing
           patterns=($SPECS)
           set +f
+          if [ "${#patterns[@]}" -eq 0 ]; then
+              echo "No specs given"
+              exit 1
+          fi
           shopt -s globstar nullglob
           specs=()
           for pattern in "${patterns[@]}"; do
