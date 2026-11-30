@@ -7,10 +7,6 @@ on:
         description: "Runner label"
         type: string
         default: "ubuntu-latest"
-      redocly-config:
-        description: "Redocly config path"
-        type: string
-        default: ".redocly.yaml"
       spectools-rev:
         description: "spectools commit to install"
         type: string
@@ -54,10 +50,8 @@ jobs:
       - name: Lint with spectools
         run: spectools lint
 
-      # Lints the apis that the Redocly config lists. Runs even when spectools
+      # Lints the apis that .redocly.yaml lists. Runs even when spectools
       # fails, so one push shows both linters' findings.
       - name: Lint with Redocly
         if: ${{ !cancelled() && steps.install-redocly.outcome == 'success' }}
-        env:
-          REDOCLY_CONFIG: ${{ inputs.redocly-config }}
-        run: npx --no-install @redocly/cli lint --config "$REDOCLY_CONFIG"
+        run: npx --no-install @redocly/cli lint --config .redocly.yaml
