@@ -19,10 +19,10 @@ on:
         description: "Redocly config path"
         type: string
         default: ".redocly.yaml"
-      spectools-version:
-        description: "spectools release to lint with"
+      spectools-rev:
+        description: "spectools commit to install"
         type: string
-        default: "0.1.0"
+        required: true
 
 jobs:
   spec-lint:
@@ -49,9 +49,9 @@ jobs:
 
       - name: Install spectools
         env:
-          SPECTOOLS_VERSION: ${{ inputs.spectools-version }}
+          SPECTOOLS_REV: ${{ inputs.spectools-rev }}
         run: |
-          python3 -m pip install "spectools @ git+https://github.com/mirurobotics/spectools@v$SPECTOOLS_VERSION"
+          python3 -m pip install "spectools @ git+https://github.com/mirurobotics/spectools@$SPECTOOLS_REV"
 
       # The caller's lockfile pins Redocly, so local runs use the same version.
       - name: Install Redocly
