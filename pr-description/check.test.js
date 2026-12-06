@@ -121,6 +121,6 @@ test('check: each check turns off on its own', async () => {
 })
 
 test('check: reads the issue and label from the live PR, not the event', async () => {
-  assert.deepEqual((await run('Part of ENG-1', { title: 'feat: a thing' })).failed, [])
+  assert.deepEqual((await run('ENG-1', { title: 'feat: a thing' })).failed, [])
   assert.deepEqual((await run('x', { title: 'feat: a thing', labels: [{ name: 'no-linear-issue' }] })).failed, [])
 })
