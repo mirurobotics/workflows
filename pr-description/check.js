@@ -15,7 +15,7 @@ function hasLinearIssue (pr) {
   return [pr.title, pr.head.ref, pr.body].some((text) => LINEAR_ISSUE.test(text || ''))
 }
 
-async function check ({ github, context, core, limit }) {
+async function check ({ github, context, core, limit, requireLinearIssue }) {
   let pr = context.payload.pull_request
   let live = true
   try {
@@ -30,11 +30,11 @@ async function check ({ github, context, core, limit }) {
   if (text.startsWith('> **Reference PR')) return core.info('Mikado reference PR, skipping.')
   const recheck = live ? 're-run this job' : 'push a commit to re-check'
   const chars = [...text].length
-  core.info(`PR description is ${chars} characters; the limit is ${limit}.`)
-  if (chars > limit) {
+  if (limit > 0) core.info(`PR description is ${chars} characters; the limit is ${limit}.`)
+  if (limit > 0 && chars > limit) {
     core.setFailed(`PR description is ${chars} characters, not counting HTML comments, bot footers and attribution; the limit is ${limit}. Shorten it, then ${recheck}.`)
   }
-  if (!hasLinearIssue(pr)) {
+  if (requireLinearIssue && !hasLinearIssue(pr)) {
     core.setFailed(`PR names no Linear issue. Add \`Closes ENG-123\` or \`Part of ENG-123\` to the description, or the issue ID to the title or branch name, then ${recheck}. A PR that needs no issue can take the \`${NO_LINEAR_ISSUE_LABEL}\` label instead.`)
   }
 }

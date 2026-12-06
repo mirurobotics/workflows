@@ -65,7 +65,7 @@ test('hasLinearIssue: fails a PR with no issue ID', () => {
   assert.equal(hasLinearIssue(pr({ title: 'fix: SHA-256 and xENG-12' })), false)
 })
 
-function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (ENG-1)' } = {}) {
+function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (ENG-1)', limit = 10, requireLinearIssue = true } = {}) {
   const out = { info: [], warning: [], failed: [] }
   const core = {
     info: (m) => out.info.push(m),
@@ -83,7 +83,7 @@ function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (
     }
   }
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ title, body: fetchFails ? body : 'stale' }) } }
-  return check({ github, context, core, limit: 10 }).then(() => out)
+  return check({ github, context, core, limit, requireLinearIssue }).then(() => out)
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {
@@ -115,4 +115,9 @@ test('check: only suggests the permission when access is denied', async () => {
 test('check: fails a PR with no Linear issue and names the label', async () => {
   const out = await run('x', { title: 'feat: a thing' })
   assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
+})
+
+test('check: each check turns off on its own', async () => {
+  assert.deepEqual((await run('x', { title: 'feat: a thing', requireLinearIssue: false })).failed, [])
+  assert.deepEqual((await run('x'.repeat(11), { limit: 0 })).failed, [])
 })
