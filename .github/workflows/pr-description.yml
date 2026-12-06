@@ -1,7 +1,8 @@
 name: PR Description
 
-# Callers run this from a pull_request trigger that includes `edited`, so
-# shortening a description re-runs the check. Keep it out of the main CI
+# Callers run this from a pull_request trigger that includes `edited`,
+# `labeled` and `unlabeled`, so editing a description or adding the
+# `no-linear-issue` label re-runs the check. Keep it out of the main CI
 # workflow so an edit doesn't re-run lint and tests. pr-description-self.yml
 # is this repo's own caller and the one to copy.
 on:
@@ -15,6 +16,10 @@ on:
         description: "Max characters in a PR description (0 disables)"
         type: number
         default: 1000
+      require-linear-issue:
+        description: "Fail a PR that names no Linear issue"
+        type: boolean
+        default: true
 
 jobs:
   # Callers should grant `pull-requests: read` so the check reads the live description.
@@ -24,7 +29,7 @@ jobs:
     # Every edit re-runs, title-only too: a skipped run would count as a pass
     # over an earlier failure on the same head.
     if: >-
-      inputs.max-chars > 0
+      (inputs.max-chars > 0 || inputs.require-linear-issue)
       && github.event_name == 'pull_request'
       && github.event.pull_request.user.type != 'Bot'
     runs-on: ${{ inputs.runs-on }}
@@ -41,11 +46,12 @@ jobs:
           sparse-checkout: pr-description
           persist-credentials: false
 
-      - name: Check PR Description Length
+      - name: Check PR Description
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           MAX_CHARS: ${{ inputs.max-chars }}
+          REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
         with:
           script: |
             const lib = `${process.env.GITHUB_WORKSPACE}/pr-description-src/pr-description`
-            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS) })
+            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true' })
