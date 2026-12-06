@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { countedText, check } = require('./check.js')
+const { countedText, hasLinearIssue, check } = require('./check.js')
 
 test('countedText: drops attribution, comments and footers', () => {
   const body = [
@@ -46,7 +46,24 @@ test('countedText: handles a missing body', () => {
   assert.equal(countedText(null), '')
 })
 
-function run (body, { fetchFails = false, status = 404 } = {}) {
+function pr (fields) {
+  return { number: 1, title: 'feat: a thing', head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+}
+
+test('hasLinearIssue: finds the issue ID in the title, branch or description', () => {
+  assert.equal(hasLinearIssue(pr({ title: 'feat: a thing (ENG-12)' })), true)
+  assert.equal(hasLinearIssue(pr({ head: { ref: 'ben/eng-12-a-thing' } })), true)
+  assert.equal(hasLinearIssue(pr({ head: { ref: 'ben_eng-12_a-thing' } })), true)
+  assert.equal(hasLinearIssue(pr({ body: '## Summary\n- Does a thing.\n\nPart of ENG-12' })), true)
+})
+
+test('hasLinearIssue: fails a PR with no issue ID', () => {
+  assert.equal(hasLinearIssue(pr({ body: null })), false)
+  assert.equal(hasLinearIssue(pr({ title: 'fix: SHA-256 and xENG-12' })), false)
+  assert.equal(hasLinearIssue(pr({ body: '<!-- Add Part of ENG-123 -->\n## Summary' })), false)
+})
+
+function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (ENG-1)', labels = [], limit = 10, requireLinearIssue = true } = {}) {
   const out = { info: [], warning: [], failed: [] }
   const core = {
     info: (m) => out.info.push(m),
@@ -58,13 +75,13 @@ function run (body, { fetchFails = false, status = 404 } = {}) {
       pulls: {
         get: async () => {
           if (fetchFails) throw Object.assign(new Error('failed'), { status })
-          return { data: { body } }
+          return { data: pr({ title, labels, body }) }
         }
       }
     }
   }
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 1, body: fetchFails ? body : 'stale' } } }
-  return check({ github, context, core, limit: 10 }).then(() => out)
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ title, body: fetchFails ? body : 'stale' }) } }
+  return check({ github, context, core, limit, requireLinearIssue }).then(() => out)
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {
@@ -91,4 +108,19 @@ test('check: skips Mikado reference PRs', async () => {
 test('check: only suggests the permission when access is denied', async () => {
   const out = await run('x', { fetchFails: true, status: 502 })
   assert.doesNotMatch(out.warning[0], /Grant/)
+})
+
+test('check: fails a PR with no Linear issue and names the label', async () => {
+  const out = await run('x', { title: 'feat: a thing' })
+  assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
+})
+
+test('check: each check turns off on its own', async () => {
+  assert.deepEqual((await run('x', { title: 'feat: a thing', requireLinearIssue: false })).failed, [])
+  assert.deepEqual((await run('x'.repeat(11), { limit: 0 })).failed, [])
+})
+
+test('check: reads the issue and label from the live PR, not the event', async () => {
+  assert.deepEqual((await run('ENG-1', { title: 'feat: a thing' })).failed, [])
+  assert.deepEqual((await run('x', { title: 'feat: a thing', labels: [{ name: 'no-linear-issue' }] })).failed, [])
 })
