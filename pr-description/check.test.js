@@ -50,10 +50,17 @@ function pr (fields) {
   return { number: 1, title: 'feat: a thing', head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
-const LINK = 'Closes [ENG-1](https://linear.app/mirurobotics/issue/ENG-1)'
+const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
+const LINK = `Closes [ENG-1](${ISSUE_URL})`
 
-function run (body, { fetchFails = false, status = 404, labels = [], limit = 10, requireLinearIssue = true, ...fields } = {}) {
-  const out = { info: [], warning: [], failed: [] }
+function rendered (href, text) {
+  return `<p>Closes <a href="${href}" rel="nofollow">${text}</a></p>`
+}
+
+const LINK_HTML = rendered(ISSUE_URL, 'ENG-1')
+
+function run (body, { fetchFails = false, status = 404, labels = [], limit = 10, requireLinearIssue = true, html, ...fields } = {}) {
+  const out = { info: [], warning: [], failed: [], rendered: [] }
   const core = {
     info: (m) => out.info.push(m),
     warning: (m) => out.warning.push(m),
@@ -65,6 +72,12 @@ function run (body, { fetchFails = false, status = 404, labels = [], limit = 10,
         get: async () => {
           if (fetchFails) throw Object.assign(new Error('failed'), { status })
           return { data: pr({ ...fields, labels, body }) }
+        }
+      },
+      markdown: {
+        render: async ({ text }) => {
+          out.rendered.push(text)
+          return { data: html ?? `<p>${text}</p>` }
         }
       }
     }
@@ -104,9 +117,9 @@ test('check: fails a PR with no Linear issue and names the label', async () => {
   assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
 })
 
-test('check: passes a markdown link to the Linear issue, with or without a slug', async () => {
-  assert.deepEqual((await run(LINK, { limit: 0 })).failed, [])
-  assert.deepEqual((await run('Closes [ENG-1](https://linear.app/mirurobotics/issue/ENG-1/a-thing)', { limit: 0 })).failed, [])
+test('check: passes a rendered link to the Linear issue, with or without a slug', async () => {
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/a-thing`, 'ENG-1') })).failed, [])
 })
 
 test('check: fails a bare issue ID in the description, title or branch', async () => {
@@ -115,37 +128,22 @@ test('check: fails a bare issue ID in the description, title or branch', async (
   assert.equal((await run('x', { limit: 0, head: { ref: 'ben/eng-1-a-thing' } })).failed.length, 1)
 })
 
-test('check: fails a link that is not to the issue it names in the mirurobotics workspace', async () => {
-  assert.equal((await run('Closes [ENG-1](https://linear.app/mirurobotics/issue/ENG-12)', { limit: 0 })).failed.length, 1)
-  assert.equal((await run('Closes [ENG-1](https://linear.app/other/issue/ENG-1)', { limit: 0 })).failed.length, 1)
-  assert.equal((await run('Closes [ENG-1](https://linear.app/mirurobotics/issue/ENG-1/)', { limit: 0 })).failed.length, 1)
-  assert.equal((await run('Closes https://linear.app/mirurobotics/issue/ENG-1', { limit: 0 })).failed.length, 1)
+test('check: fails a rendered link that is not to the issue it names in the mirurobotics workspace', async () => {
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/mirurobotics/issue/ENG-12', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/other/issue/ENG-1', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/`, 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(ISSUE_URL, ISSUE_URL) })).failed.length, 1)
 })
 
-test('check: fails a link inside an HTML comment', async () => {
-  assert.equal((await run(`<!-- ${LINK} -->`, { limit: 0 })).failed.length, 1)
-})
-
-test('check: fails a link inside inline code or a code block', async () => {
-  assert.equal((await run(`\`${LINK}\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\` ${LINK} \`\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\`\`\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\`\`\na\n\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\`\`bash\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\`\`\`\n\`\`\`\n${LINK}\n\`\`\`\n\`\`\`\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`~~~\n${LINK}\n~~~`, { limit: 0 })).failed.length, 1)
-})
-
-test('check: passes a link next to code or a stray backtick', async () => {
-  const code = '`a` and ``b``\n```\nc\n```'
-  assert.deepEqual((await run(`${code}\n${LINK}\n${code}`, { limit: 0 })).failed, [])
-  assert.deepEqual((await run(`Escapes the \` character\n\n${LINK}\n\nAdds \`foo\``, { limit: 0 })).failed, [])
-  assert.deepEqual((await run(`- Escapes the \` character\n- ${LINK}\n- Adds \`foo\``, { limit: 0 })).failed, [])
+test('check: renders the counted description', async () => {
+  assert.deepEqual((await run(`<!-- x -->\n${LINK}`, { limit: 0, html: LINK_HTML })).rendered, [LINK])
 })
 
 test('check: each check turns off on its own', async () => {
-  assert.deepEqual((await run('x', { requireLinearIssue: false })).failed, [])
-  assert.deepEqual((await run(LINK, { limit: 0 })).failed, [])
+  const out = await run('x', { requireLinearIssue: false })
+  assert.deepEqual(out.failed, [])
+  assert.deepEqual(out.rendered, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
 })
 
 test('check: reads the label from the live PR, not the event', async () => {
