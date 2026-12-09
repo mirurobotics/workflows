@@ -17,6 +17,9 @@ jobs:
       actions: write
       issues: write
       pull-requests: write
+    concurrency:
+      group: stale-${{ github.repository }}
+      cancel-in-progress: false
     env:
       DAYS_BEFORE_STALE: 7
       DAYS_BEFORE_CLOSE: 7
