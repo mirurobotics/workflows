@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { countedText, hasLinearIssue, check } = require('./check.js')
+const { countedText, check } = require('./check.js')
 
 test('countedText: drops attribution, comments and footers', () => {
   const body = [
@@ -50,21 +50,17 @@ function pr (fields) {
   return { number: 1, title: 'feat: a thing', head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
-test('hasLinearIssue: finds the issue ID in the title, branch or description', () => {
-  assert.equal(hasLinearIssue(pr({ title: 'feat: a thing (ENG-12)' })), true)
-  assert.equal(hasLinearIssue(pr({ head: { ref: 'ben/eng-12-a-thing' } })), true)
-  assert.equal(hasLinearIssue(pr({ head: { ref: 'ben_eng-12_a-thing' } })), true)
-  assert.equal(hasLinearIssue(pr({ body: '## Summary\n- Does a thing.\n\nPart of ENG-12' })), true)
-})
+const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
+const LINK = `Closes [ENG-1](${ISSUE_URL})`
 
-test('hasLinearIssue: fails a PR with no issue ID', () => {
-  assert.equal(hasLinearIssue(pr({ body: null })), false)
-  assert.equal(hasLinearIssue(pr({ title: 'fix: SHA-256 and xENG-12' })), false)
-  assert.equal(hasLinearIssue(pr({ body: '<!-- Add Part of ENG-123 -->\n## Summary' })), false)
-})
+function rendered (href, text) {
+  return `<p>Closes <a href="${href}" rel="nofollow">${text}</a></p>`
+}
 
-function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (ENG-1)', labels = [], limit = 10, requireLinearIssue = true } = {}) {
-  const out = { info: [], warning: [], failed: [] }
+const LINK_HTML = rendered(ISSUE_URL, 'ENG-1')
+
+function run (body, { fetchFails = false, status = 404, labels = [], limit = 10, requireLinearIssue = true, html, ...fields } = {}) {
+  const out = { info: [], warning: [], failed: [], rendered: [] }
   const core = {
     info: (m) => out.info.push(m),
     warning: (m) => out.warning.push(m),
@@ -75,23 +71,29 @@ function run (body, { fetchFails = false, status = 404, title = 'feat: a thing (
       pulls: {
         get: async () => {
           if (fetchFails) throw Object.assign(new Error('failed'), { status })
-          return { data: pr({ title, labels, body }) }
+          return { data: pr({ ...fields, labels, body }) }
+        }
+      },
+      markdown: {
+        render: async ({ text }) => {
+          out.rendered.push(text)
+          return { data: html ?? `<p>${text}</p>` }
         }
       }
     }
   }
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ title, body: fetchFails ? body : 'stale' }) } }
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, body: fetchFails ? body : 'stale' }) } }
   return check({ github, context, core, limit, requireLinearIssue }).then(() => out)
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {
-  assert.deepEqual((await run('x'.repeat(10))).failed, [])
+  assert.deepEqual((await run('x'.repeat(10), { requireLinearIssue: false })).failed, [])
   const out = await run('x'.repeat(11))
   assert.match(out.failed[0], /11 characters.*limit is 10.*re-run this job/)
 })
 
 test('check: counts characters, not UTF-16 units', async () => {
-  assert.deepEqual((await run('🤖'.repeat(10))).failed, [])
+  assert.deepEqual((await run('🤖'.repeat(10), { requireLinearIssue: false })).failed, [])
 })
 
 test('check: falls back to the event body and says to push', async () => {
@@ -111,16 +113,39 @@ test('check: only suggests the permission when access is denied', async () => {
 })
 
 test('check: fails a PR with no Linear issue and names the label', async () => {
-  const out = await run('x', { title: 'feat: a thing' })
+  const out = await run('x')
   assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
 })
 
-test('check: each check turns off on its own', async () => {
-  assert.deepEqual((await run('x', { title: 'feat: a thing', requireLinearIssue: false })).failed, [])
-  assert.deepEqual((await run('x'.repeat(11), { limit: 0 })).failed, [])
+test('check: passes a rendered link to the Linear issue, with or without a slug', async () => {
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/a-thing`, 'ENG-1') })).failed, [])
 })
 
-test('check: reads the issue and label from the live PR, not the event', async () => {
-  assert.deepEqual((await run('ENG-1', { title: 'feat: a thing' })).failed, [])
-  assert.deepEqual((await run('x', { title: 'feat: a thing', labels: [{ name: 'no-linear-issue' }] })).failed, [])
+test('check: fails a bare issue ID in the description, title or branch', async () => {
+  assert.equal((await run('Part of ENG-1', { limit: 0 })).failed.length, 1)
+  assert.equal((await run('x', { limit: 0, title: 'feat: a thing (ENG-1)' })).failed.length, 1)
+  assert.equal((await run('x', { limit: 0, head: { ref: 'ben/eng-1-a-thing' } })).failed.length, 1)
+})
+
+test('check: fails a rendered link that is not to the issue it names in the mirurobotics workspace', async () => {
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/mirurobotics/issue/ENG-12', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/other/issue/ENG-1', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/`, 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(ISSUE_URL, ISSUE_URL) })).failed.length, 1)
+})
+
+test('check: renders the counted description', async () => {
+  assert.deepEqual((await run(`<!-- x -->\n${LINK}`, { limit: 0, html: LINK_HTML })).rendered, [LINK])
+})
+
+test('check: each check turns off on its own', async () => {
+  const out = await run('x', { requireLinearIssue: false })
+  assert.deepEqual(out.failed, [])
+  assert.deepEqual(out.rendered, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
+})
+
+test('check: reads the label from the live PR, not the event', async () => {
+  assert.deepEqual((await run('x', { labels: [{ name: 'no-linear-issue' }] })).failed, [])
 })
