@@ -10,10 +10,6 @@ function countedText (body) {
   return text.split('\n').filter((line) => !BOILERPLATE.test(line.trim())).join('\n').trim()
 }
 
-function hasLinearIssue (body) {
-  return LINEAR_ISSUE.test(countedText(body))
-}
-
 async function check ({ github, context, core, limit, requireLinearIssue }) {
   let pr = context.payload.pull_request
   let live = true
@@ -34,9 +30,9 @@ async function check ({ github, context, core, limit, requireLinearIssue }) {
     core.setFailed(`PR description is ${chars} characters, not counting HTML comments, bot footers and attribution; the limit is ${limit}. Shorten it, then ${recheck}.`)
   }
   const optedOut = pr.labels.some((label) => label.name === NO_LINEAR_ISSUE_LABEL)
-  if (requireLinearIssue && !optedOut && !hasLinearIssue(pr.body)) {
+  if (requireLinearIssue && !optedOut && !LINEAR_ISSUE.test(text)) {
     core.setFailed(`PR description links no Linear issue. Add a link such as \`Closes [ENG-123](https://linear.app/mirurobotics/issue/ENG-123)\` to it, then ${recheck}. A PR that needs no issue can take the \`${NO_LINEAR_ISSUE_LABEL}\` label instead.`)
   }
 }
 
-module.exports = { countedText, hasLinearIssue, check }
+module.exports = { countedText, check }
