@@ -1,0 +1,32 @@
+name: Stale
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: "Runner label"
+        type: string
+        default: "ubuntu-latest"
+
+jobs:
+  stale:
+    timeout-minutes: 5
+    name: stale
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - name: Close Stale PRs
+        uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
+          days-before-pr-stale: 7
+          days-before-pr-close: 7
+          stale-pr-label: stale
+          exempt-pr-labels: keep-open,dependencies
+          stale-pr-message: >-
+            This PR has had no activity for 7 days. It will close in 7 days
+            unless it is updated or labeled `keep-open`.
+          close-pr-message: >-
+            Closed after 14 days without activity. The branch is kept, and the
+            Linear issue this PR names still tracks the work. Reopen it to
+            continue.
