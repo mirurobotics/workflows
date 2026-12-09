@@ -128,8 +128,13 @@ test('check: fails a link inside an HTML comment', async () => {
 
 test('check: fails a link inside inline code or a code block', async () => {
   assert.equal((await run(`\`${LINK}\``, { limit: 0 })).failed.length, 1)
-  assert.equal((await run(`\`\` \`${LINK}\` \`\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`\`\` ${LINK} \`\``, { limit: 0 })).failed.length, 1)
   assert.equal((await run(`\`\`\`\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
+})
+
+test('check: passes a link between inline code and code blocks', async () => {
+  const code = '`a` and ``b``\n```\nc\n```'
+  assert.deepEqual((await run(`${code}\n${LINK}\n${code}`, { limit: 0 })).failed, [])
 })
 
 test('check: each check turns off on its own', async () => {
