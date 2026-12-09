@@ -126,6 +126,12 @@ test('check: fails a link inside an HTML comment', async () => {
   assert.equal((await run(`<!-- ${LINK} -->`, { limit: 0 })).failed.length, 1)
 })
 
+test('check: fails a link inside inline code or a code block', async () => {
+  assert.equal((await run(`\`${LINK}\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`\`\` \`${LINK}\` \`\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`\`\`\`\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
+})
+
 test('check: each check turns off on its own', async () => {
   assert.deepEqual((await run('x', { requireLinearIssue: false })).failed, [])
   assert.deepEqual((await run(LINK, { limit: 0 })).failed, [])
