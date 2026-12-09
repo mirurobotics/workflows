@@ -131,12 +131,16 @@ test('check: fails a link inside inline code or a code block', async () => {
   assert.equal((await run(`\`\` ${LINK} \`\``, { limit: 0 })).failed.length, 1)
   assert.equal((await run(`\`\`\`\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
   assert.equal((await run(`\`\`\`\na\n\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`\`\`\`bash\n${LINK}\n\`\`\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`\`\`\`\`\n\`\`\`\n${LINK}\n\`\`\`\n\`\`\`\``, { limit: 0 })).failed.length, 1)
+  assert.equal((await run(`~~~\n${LINK}\n~~~`, { limit: 0 })).failed.length, 1)
 })
 
 test('check: passes a link next to code or a stray backtick', async () => {
   const code = '`a` and ``b``\n```\nc\n```'
   assert.deepEqual((await run(`${code}\n${LINK}\n${code}`, { limit: 0 })).failed, [])
   assert.deepEqual((await run(`Escapes the \` character\n\n${LINK}\n\nAdds \`foo\``, { limit: 0 })).failed, [])
+  assert.deepEqual((await run(`- Escapes the \` character\n- ${LINK}\n- Adds \`foo\``, { limit: 0 })).failed, [])
 })
 
 test('check: each check turns off on its own', async () => {
