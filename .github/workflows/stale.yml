@@ -13,20 +13,24 @@ jobs:
     timeout-minutes: 5
     name: stale
     runs-on: ${{ inputs.runs-on }}
+    env:
+      DAYS_BEFORE_STALE: 7
+      DAYS_BEFORE_CLOSE: 7
     steps:
       - name: Close Stale PRs
         uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           days-before-issue-stale: -1
           days-before-issue-close: -1
-          days-before-pr-stale: 7
-          days-before-pr-close: 7
+          days-before-pr-stale: ${{ env.DAYS_BEFORE_STALE }}
+          days-before-pr-close: ${{ env.DAYS_BEFORE_CLOSE }}
           stale-pr-label: stale
           exempt-pr-labels: keep-open,dependencies
           stale-pr-message: >-
-            This PR has had no activity for 7 days. It will close in 7 days
-            unless it is updated or labeled `keep-open`.
+            This PR has had no activity for ${{ env.DAYS_BEFORE_STALE }} days.
+            It will close in ${{ env.DAYS_BEFORE_CLOSE }} days unless it is
+            updated or labeled `keep-open`.
           close-pr-message: >-
-            Closed after 14 days without activity. The branch is kept, and the
-            Linear issue this PR names still tracks the work. Reopen it to
-            continue.
+            Closed after ${{ env.DAYS_BEFORE_CLOSE }} more days without
+            activity. The branch is kept, and any Linear issue this PR names
+            still tracks the work. Reopen it to continue.
