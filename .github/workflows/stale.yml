@@ -13,6 +13,10 @@ jobs:
     timeout-minutes: 5
     name: stale
     runs-on: ${{ inputs.runs-on }}
+    permissions:
+      actions: write
+      issues: write
+      pull-requests: write
     env:
       DAYS_BEFORE_STALE: 7
       DAYS_BEFORE_CLOSE: 7
