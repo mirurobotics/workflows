@@ -70,8 +70,7 @@ function fit ({ cells, warn }) {
     return [label, kept]
   }).filter(([, elements]) => elements.length > 0)
   if (room < 0) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
-  if (fitted.length > TABLE_ROWS) warn(`Dropped ${fitted.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
-  return fitted.slice(0, TABLE_ROWS)
+  return fitted
 }
 
 function plainText (value) {
@@ -100,10 +99,11 @@ function message ({ application, version, previousVersion, environment, link, de
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
   ].filter(([, value]) => value !== '')
+  if (rows.length > TABLE_ROWS) warn(`Dropped ${rows.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
   const table = {
     type: 'table',
     column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
-    rows: fit({ cells: rows.map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
+    rows: fit({ cells: rows.slice(0, TABLE_ROWS).map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
       richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
       richTextCell(elements)
     ])
