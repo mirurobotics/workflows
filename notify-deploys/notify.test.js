@@ -323,6 +323,15 @@ test('main: passes the optional inputs to the message', async (t) => {
   assert.equal(blocks[2].text.text, '<https://example.com/compare|Changelog> · <https://github.com/example/repo/actions/runs/1|View run>')
 })
 
+test('main: encodes carriage returns and percent signs in warnings so they cannot start a workflow command', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const log = t.mock.method(console, 'log', () => {})
+  await main({ ...ENV, INPUT_VERSION: '[v1\r::error::x 100%](ftp://x)' })
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[
+    '::warning::Dropped the Version link "v1%0D::error::x 100%25": it must be an http(s) URL without whitespace, |, < or >.'
+  ]])
+})
+
 test('notify.js: fails the step with an error annotation when the post fails', () => {
   const run = spawnSync(process.execPath, [path.join(__dirname, 'notify.js')], {
     env: { ...ENV, 'INPUT_WEBHOOK-URL': 'http://127.0.0.1:1' },

@@ -145,6 +145,10 @@ async function post (webhookUrl, payload) {
   if (!response.ok) throw new Error(`Slack answered ${response.status}: ${await response.text()}`)
 }
 
+function workflowCommand (name, text) {
+  return `::${name}::${text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`
+}
+
 async function main (env) {
   const input = (name) => env[`INPUT_${name.toUpperCase()}`] || ''
   const payload = message({
@@ -158,14 +162,14 @@ async function main (env) {
     results: input('results'),
     actor: env.GITHUB_TRIGGERING_ACTOR || '',
     runUrl: `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`,
-    warn: (text) => console.log(`::warning::${text}`)
+    warn: (text) => console.log(workflowCommand('warning', text))
   })
   await post(input('webhook-url'), payload)
 }
 
 if (require.main === module) {
   main(process.env).catch((err) => {
-    console.log(`::error::${err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message}`)
+    console.log(workflowCommand('error', err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message))
     process.exitCode = 1
   })
 }
