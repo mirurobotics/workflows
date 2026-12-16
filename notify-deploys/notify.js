@@ -6,7 +6,7 @@ const SECTION_LIMIT = 3000
 const TABLE_LIMIT = 10000
 const TABLE_ROWS = 100
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
-const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^)\n]*)\)/g
+const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)]*)\)/g
 
 function outcome (results) {
   // Unicode emoji, since shortcodes don't render in a table cell.

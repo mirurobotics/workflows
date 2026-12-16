@@ -226,13 +226,6 @@ test('message: drops the rows past Slack\'s 100-row limit, with a warning', () =
   assert.deepEqual(warnings, ['Dropped 4 rows to fit Slack\'s 100-row limit.'])
 })
 
-test('message: does not read a link across lines, so its text cannot start a workflow command', () => {
-  const version = '[v1\n::error::x](ftp://example.com)'
-  const { table, warnings } = build({ version })
-  assert.deepEqual(table.rows[1], row('Version', text(version)))
-  assert.deepEqual(warnings, [])
-})
-
 test('message: adds extra links before View run on any outcome, skipping empty URLs', () => {
   const extraLinks = 'Changelog: https://example.com/compare/v1...v2\nTerraform plan: \nA<b>: https://example.com/job/1'
   const { links, warnings } = build({ extraLinks, results: 'failure' })
@@ -323,12 +316,12 @@ test('main: passes the optional inputs to the message', async (t) => {
   assert.equal(blocks[2].text.text, '<https://example.com/compare|Changelog> · <https://github.com/example/repo/actions/runs/1|View run>')
 })
 
-test('main: encodes carriage returns and percent signs in warnings so they cannot start a workflow command', async (t) => {
+test('main: encodes line breaks and percent signs in warnings so they cannot start a workflow command', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
   const log = t.mock.method(console, 'log', () => {})
-  await main({ ...ENV, INPUT_VERSION: '[v1\r::error::x 100%](ftp://x)' })
+  await main({ ...ENV, INPUT_VERSION: '[v1\r::error::x\n100%](ftp://x)' })
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[
-    '::warning::Dropped the Version link "v1%0D::error::x 100%25": it must be an http(s) URL without whitespace, |, < or >.'
+    '::warning::Dropped the Version link "v1%0D::error::x%0A100%25": it must be an http(s) URL without whitespace, |, < or >.'
   ]])
 })
 
