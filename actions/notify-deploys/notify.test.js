@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { message } = require('./notify.js')
+const { message, main } = require('./notify.js')
 
 const RUN_URL = 'https://github.com/example/repo/actions/runs/1'
 
@@ -64,7 +64,9 @@ test('message: picks the outcome from the results', () => {
 test('message: shows the link only on success', () => {
   const link = 'https://example.com/release'
   assert.match(build({ link }).body, /<https:\/\/example\.com\/release\|Open Backend> · <https/)
-  assert.doesNotMatch(build({ link, results: 'failure' }).body, /Open Backend/)
+  for (const results of ['failure', 'success cancelled', 'success skipped']) {
+    assert.doesNotMatch(build({ link, results }).body, /Open Backend/)
+  }
 })
 
 test('message: drops a link Slack cannot render, with a warning', () => {
@@ -80,6 +82,8 @@ test('message: escapes inputs so they cannot ping or fake a link', () => {
   assert.equal(payload.text, '[Staging] Success: &lt;!channel&gt; &amp; co &lt;https://example.com|v1&gt;')
   assert.match(body, /^\*&lt;!channel&gt; &amp; co\*/)
   assert.match(body, /Version {7}&lt;https:\/\/example\.com\|v1&gt;/)
+  const linked = build({ application: '<!channel> & co', link: 'https://example.com/release' }).body
+  assert.match(linked, /<https:\/\/example\.com\/release\|Open &lt;!channel&gt; &amp; co>/)
 })
 
 test('message: rejects missing required inputs', () => {
@@ -91,4 +95,34 @@ test('message: rejects an unknown environment', () => {
   for (const environment of ['prod', 'toString']) {
     assert.throws(() => build({ environment }), /must be production, staging, uat or empty/)
   }
+})
+
+const ENV = {
+  'INPUT_WEBHOOK-URL': 'https://hooks.example.com/services/1',
+  INPUT_APPLICATION: 'Backend',
+  INPUT_VERSION: 'v1.2.3',
+  INPUT_ENVIRONMENT: 'uat',
+  INPUT_LINK: '',
+  INPUT_RESULTS: 'success',
+  GITHUB_TRIGGERING_ACTOR: 'octocat',
+  GITHUB_SERVER_URL: 'https://github.com',
+  GITHUB_REPOSITORY: 'example/repo',
+  GITHUB_RUN_ID: '1'
+}
+
+test('main: posts the message built from the action inputs to the webhook', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  await main(ENV)
+  assert.equal(fetch.mock.callCount(), 1)
+  const [url, options] = fetch.mock.calls[0].arguments
+  assert.equal(url, 'https://hooks.example.com/services/1')
+  assert.equal(options.method, 'POST')
+  const payload = JSON.parse(options.body)
+  assert.equal(payload.text, '[UAT] Success: Backend v1.2.3')
+  assert.match(payload.blocks[0].text.text, /Triggered by  octocat\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+})
+
+test('main: rejects when Slack answers with an error', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('invalid_blocks', { status: 400 }))
+  await assert.rejects(main(ENV), /Slack answered 400: invalid_blocks/)
 })

@@ -81,9 +81,9 @@ async function main (env) {
 
 if (require.main === module) {
   main(process.env).catch((err) => {
-    console.log(`::error::${err.message}`)
+    console.log(`::error::${err.cause ? `${err.message}: ${err.cause.message}` : err.message}`)
     process.exitCode = 1
   })
 }
 
-module.exports = { message }
+module.exports = { message, main }
