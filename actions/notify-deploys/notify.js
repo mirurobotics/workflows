@@ -58,7 +58,7 @@ function message ({ application, version, previousVersion, environment, link, de
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
   ].filter(([, value]) => value !== '')
   const width = Math.max(...rows.map(([label]) => label.length)) + 2
-  const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n')
+  const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n').replace(/`/g, 'ˋ')
   const footer = [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
     ...slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`),

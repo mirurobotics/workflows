@@ -73,7 +73,7 @@ test('message: shows the link only on success', () => {
 })
 
 test('message: drops a link Slack cannot render, with a warning', () => {
-  for (const link of ['https://example.com/a|b', 'https://example.com/a b', 'ftp://example.com']) {
+  for (const link of ['https://example.com/a|b', 'https://example.com/a b', 'https://example.com/a<b', 'https://example.com/a>b', 'ftp://example.com']) {
     const { body, warnings } = build({ link })
     assert.doesNotMatch(body, /Open Backend/)
     assert.equal(warnings.length, 1)
@@ -138,12 +138,21 @@ test('message: puts the link first, then extra links, then View run', () => {
 })
 
 test('message: drops a malformed extra link or one Slack cannot render, with a warning', () => {
-  const { body, warnings } = build({ extraLinks: 'not a link\nBad: https://example.com/a|b' })
+  const extraLinks = 'not a link\nBad: https://example.com/a|b\nLess: https://example.com/a<b\nMore: https://example.com/><!channel><https://example.com'
+  const { body, warnings } = build({ extraLinks })
   assert.match(body, /```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
   assert.deepEqual(warnings, [
     'Dropped a line of extra-links: it must be "Text: URL".',
-    'Dropped extra-links "Bad": it must be an http(s) URL without whitespace, |, < or >.'
+    'Dropped extra-links "Bad": it must be an http(s) URL without whitespace, |, < or >.',
+    'Dropped extra-links "Less": it must be an http(s) URL without whitespace, |, < or >.',
+    'Dropped extra-links "More": it must be an http(s) URL without whitespace, |, < or >.'
   ])
+})
+
+test('message: keeps backticks in a row from closing the code block', () => {
+  const { body } = build({ details: 'Commit: fix ```x```' })
+  assert.match(body, /Commit        fix ˋˋˋxˋˋˋ\n```\n/)
+  assert.equal(body.split('```').length, 3)
 })
 
 const ENV = {
@@ -176,4 +185,18 @@ test('main: posts the message built from the action inputs to the webhook', asyn
 test('main: rejects when Slack answers with an error', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response('invalid_blocks', { status: 400 }))
   await assert.rejects(main(ENV), /Slack answered 400: invalid_blocks/)
+})
+
+test('main: passes the optional inputs to the message', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  await main({
+    ...ENV,
+    'INPUT_PREVIOUS-VERSION': 'v1.2.2',
+    INPUT_DETAILS: 'Migrations: 2 applied',
+    'INPUT_EXTRA-LINKS': 'Changelog: https://example.com/compare'
+  })
+  const text = JSON.parse(fetch.mock.calls[0].arguments[1].body).blocks[0].text.text
+  assert.match(text, /Version       v1\.2\.2 → v1\.2\.3\n/)
+  assert.match(text, /Migrations    2 applied\n/)
+  assert.match(text, /<https:\/\/example\.com\/compare\|Changelog> · /)
 })
