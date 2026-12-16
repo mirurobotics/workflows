@@ -1,6 +1,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
+const http = require('node:http')
+const { once } = require('node:events')
 const path = require('node:path')
 const { message, main } = require('./notify.js')
 
@@ -332,4 +334,22 @@ test('notify.js: fails the step with an error annotation when the post fails', (
   })
   assert.equal(run.status, 1)
   assert.match(run.stdout, /^::error::fetch failed: \S/m)
+})
+
+test('notify.js: encodes line breaks and percent signs in the error annotation', async (t) => {
+  const server = http.createServer((request, response) => {
+    response.writeHead(400)
+    response.end('bad\n::error::x 100%')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const run = spawn(process.execPath, [path.join(__dirname, 'notify.js')], {
+    env: { ...ENV, 'INPUT_WEBHOOK-URL': `http://127.0.0.1:${server.address().port}` }
+  })
+  let stdout = ''
+  run.stdout.on('data', (chunk) => { stdout += chunk })
+  const [status] = await once(run, 'close')
+  assert.equal(status, 1)
+  assert.equal(stdout, '::error::Slack answered 400: bad%0A::error::x 100%25\n')
 })
