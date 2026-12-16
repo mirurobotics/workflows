@@ -1,0 +1,40 @@
+const fs = require('fs')
+
+const START = '<!-- release-summary -->'
+const END = '<!-- /release-summary -->'
+const API_TIMEOUT_MS = 30000
+
+async function readNotes ({ github, context, core, tag, notesPath }) {
+  const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
+  const release = (await github.rest.repos.getReleaseByTag({ ...context.repo, tag, request })).data
+  const notes = notesWithoutSummary(release.body)
+  if (!notes.trim()) return core.info(`Release ${tag} has no notes to summarize.`)
+  fs.writeFileSync(notesPath, notes)
+  core.setOutput('release-id', release.id)
+}
+
+function notesWithoutSummary (body) {
+  const text = body || ''
+  const end = text.indexOf(END)
+  if (!text.startsWith(START) || end === -1) return text
+  return text.slice(end + END.length).trimStart()
+}
+
+async function writeSummary ({ github, context, releaseId, notesPath, resultPath }) {
+  const summary = summaryFromResult(fs.readFileSync(resultPath, 'utf8'))
+  const body = bodyWithSummary(summary, fs.readFileSync(notesPath, 'utf8'))
+  const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
+  await github.rest.repos.updateRelease({ ...context.repo, release_id: releaseId, body, request })
+}
+
+function summaryFromResult (result) {
+  const { is_error: isError, result: text } = JSON.parse(result)
+  if (isError) throw new Error(`Claude couldn't summarize the release: ${text}`)
+  return text.trim()
+}
+
+function bodyWithSummary (summary, notes) {
+  return `${START}\n## Summary\n\n${summary}\n\n${END}\n${notes}`
+}
+
+module.exports = { readNotes, notesWithoutSummary, writeSummary, summaryFromResult, bodyWithSummary }

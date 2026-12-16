@@ -23,10 +23,6 @@ on:
         description: Claude Code OAuth token from `claude setup-token`. Set this or ANTHROPIC_API_KEY.
         required: false
 
-env:
-  SUMMARY_START: '<!-- release-summary -->'
-  SUMMARY_END: '<!-- /release-summary -->'
-
 jobs:
   summarize:
     timeout-minutes: 10
@@ -36,9 +32,10 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
       NOTES: ${{ github.workspace }}/release-notes.md
-      SUMMARY: ${{ github.workspace }}/release-summary.md
+      RESULT: ${{ github.workspace }}/release-summary.json
+      RELEASE_SUMMARY_LIB: ${{ github.workspace }}/release-summary-src/release-summary
     steps:
-      - name: Checkout Release Summary Prompt
+      - name: Checkout Release Summary Script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -54,42 +51,27 @@ jobs:
 
       - name: Read the release notes
         id: notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$TAG" --json body \
-            | jq -r --arg start "$SUMMARY_START" --arg end "$SUMMARY_END" '
-              .body | split($end) as $parts
-              | if startswith($start) and ($parts | length) > 1
-                then $parts[1:] | join($end) | sub("^\\s+"; "")
-                else . end' >"$NOTES"
-          if grep -q '[^[:space:]]' "$NOTES"; then
-            echo "has-notes=true" >>"$GITHUB_OUTPUT"
-          fi
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).readNotes({ github, context, core, tag: process.env.TAG, notesPath: process.env.NOTES })
 
       - name: Summarize the release notes
-        if: steps.notes.outputs.has-notes == 'true'
+        if: steps.notes.outputs.release-id != ''
         working-directory: ${{ runner.temp }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           MODEL: ${{ inputs.model }}
-          PROMPT: ${{ github.workspace }}/release-summary-src/release-summary/prompt.md
         run: |
           claude -p --model "$MODEL" --tools "" --output-format json \
-            --system-prompt-file "$PROMPT" <"$NOTES" \
-            | jq -r 'if .is_error then error(.result) else .result end' >"$SUMMARY"
+            --system-prompt-file "$RELEASE_SUMMARY_LIB/prompt.md" <"$NOTES" | tee "$RESULT"
 
       - name: Write the summary into the release
-        if: steps.notes.outputs.has-notes == 'true'
+        if: steps.notes.outputs.release-id != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BODY: ${{ runner.temp }}/release-body.md
-        run: |
-          {
-            printf '%s\n## Summary\n\n%s\n\n%s\n' "$SUMMARY_START" "$(<"$SUMMARY")" "$SUMMARY_END"
-            cat "$NOTES"
-          } >"$BODY"
-          gh release edit "$TAG" --notes-file "$BODY"
+          RELEASE_ID: ${{ steps.notes.outputs.release-id }}
+        with:
+          script: |
+            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).writeSummary({ github, context, releaseId: Number(process.env.RELEASE_ID), notesPath: process.env.NOTES, resultPath: process.env.RESULT })
