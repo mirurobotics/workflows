@@ -20,11 +20,12 @@ function notesWithoutSummary (body) {
   return text.slice(end + END.length).trimStart()
 }
 
-async function writeSummary ({ github, context, releaseId, notesPath, resultPath }) {
+async function writeSummary ({ github, context, releaseId, resultPath }) {
   const summary = summaryFromResult(fs.readFileSync(resultPath, 'utf8'))
-  const body = bodyWithSummary(summary, fs.readFileSync(notesPath, 'utf8'))
-  const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
-  await github.rest.repos.updateRelease({ ...context.repo, release_id: releaseId, body, request })
+  const release = { ...context.repo, release_id: releaseId }
+  const current = (await github.rest.repos.getRelease({ ...release, request: { signal: AbortSignal.timeout(API_TIMEOUT_MS) } })).data
+  const body = bodyWithSummary(summary, notesWithoutSummary(current.body))
+  await github.rest.repos.updateRelease({ ...release, body, request: { signal: AbortSignal.timeout(API_TIMEOUT_MS) } })
 }
 
 function summaryFromResult (result) {

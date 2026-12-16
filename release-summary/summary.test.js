@@ -33,21 +33,19 @@ function read (body) {
   return readNotes({ github, context, core, tag: 'v1.2.0', notesPath }).then(() => ({ ...out, notesPath }))
 }
 
-function write (result) {
-  const dir = tempDir()
-  const notesPath = path.join(dir, 'notes.md')
-  const resultPath = path.join(dir, 'result.json')
-  fs.writeFileSync(notesPath, NOTES)
+function write (result, currentBody = NOTES) {
+  const resultPath = path.join(tempDir(), 'result.json')
   fs.writeFileSync(resultPath, result)
   const updates = []
   const github = {
     rest: {
       repos: {
+        getRelease: async () => ({ data: { id: 7, body: currentBody } }),
         updateRelease: async ({ request, ...params }) => { updates.push(params) }
       }
     }
   }
-  return writeSummary({ github, context, releaseId: 7, notesPath, resultPath }).then(() => updates)
+  return writeSummary({ github, context, releaseId: 7, resultPath }).then(() => updates)
 }
 
 test('readNotes: writes the notes and outputs the release ID', async () => {
@@ -80,6 +78,12 @@ test('notesWithoutSummary: keeps notes that only mention the markers', () => {
 test('writeSummary: puts the summary above the notes', async () => {
   const updates = await write(JSON.stringify({ is_error: false, result: '\n- Adds a thing (#1).\n' }))
   assert.deepEqual(updates, [{ owner: 'o', repo: 'r', release_id: 7, body: SUMMARY_BLOCK + NOTES }])
+})
+
+test('writeSummary: keeps notes edited while Claude ran and replaces an earlier summary', async () => {
+  const edited = `${NOTES}* fix: a typo\n`
+  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), SUMMARY_BLOCK + edited)
+  assert.equal(updates[0].body, SUMMARY_BLOCK + edited)
 })
 
 test('summaryFromResult: fails with Claude\'s error and leaves the release alone', async () => {
