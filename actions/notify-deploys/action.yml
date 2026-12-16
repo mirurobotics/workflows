@@ -11,11 +11,24 @@ inputs:
   version:
     description: The release tag or commit deployed. Leave empty when there is none.
     default: ''
+  previous-version:
+    description: The version this one replaces, shown as "previous → version" when it differs. Leave empty when unknown.
+    default: ''
   environment:
     description: production, staging or uat. Leave empty for a release.
     default: ''
   link:
     description: Where the change lives, such as the website, package or release page. Shown only on success.
+    default: ''
+  details:
+    description: >-
+      Extra rows after the standard ones, one "Label: value" per line, e.g. "Migrations: 2 applied".
+      A row with an empty value is left out, and a line without a colon is dropped with a warning.
+    default: ''
+  links:
+    description: >-
+      Extra links before View run, one "Text: URL" per line, e.g. "Changelog: https://…". Shown whatever the outcome.
+      A link with an empty URL is left out.
     default: ''
   results:
     description: >-

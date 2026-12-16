@@ -9,8 +9,11 @@ function build (overrides = {}) {
   const payload = message({
     application: 'Backend',
     version: 'v1.2.3',
+    previousVersion: '',
     environment: 'staging',
     link: '',
+    details: '',
+    links: '',
     results: 'success success',
     actor: 'octocat',
     runUrl: RUN_URL,
@@ -95,6 +98,42 @@ test('message: rejects an unknown environment', () => {
   for (const environment of ['prod', 'toString']) {
     assert.throws(() => build({ environment }), /must be production, staging, uat or empty/)
   }
+})
+
+test('message: shows the version it replaces when it differs', () => {
+  assert.match(build({ previousVersion: 'v1.2.1' }).body, /Version {7}v1\.2\.1 → v1\.2\.3\n/)
+  assert.match(build({ previousVersion: 'v1.2.3' }).body, /Version {7}v1\.2\.3\n/)
+  assert.doesNotMatch(build({ previousVersion: 'v1.2.1', version: '' }).body, /Version/)
+})
+
+test('message: adds detail rows, aligned with the others', () => {
+  const details = 'Infrastructure: 9d0af41\n\n  Terraform :  1 to add, 0 to change  \nMigrations:   '
+  const { body, warnings } = build({ details })
+  assert.match(body, /Triggered by    octocat\nInfrastructure  9d0af41\nTerraform       1 to add, 0 to change\n```/)
+  assert.deepEqual(warnings, [])
+})
+
+test('message: drops a malformed detail line, with a warning', () => {
+  const { body, warnings } = build({ details: 'Migrations 2 applied\n: no label\nWho: <!here>' })
+  assert.match(body, /Who           &lt;!here&gt;\n```/)
+  assert.doesNotMatch(body, /Migrations|no label/)
+  assert.deepEqual(warnings, ['Dropped a details line: it must be "Label: value".', 'Dropped a details line: it must be "Label: value".'])
+})
+
+test('message: adds links before View run on any outcome, skipping empty URLs', () => {
+  const links = 'Changelog: https://example.com/compare/v1...v2\nTerraform plan: \nA<b>: https://example.com/job/1'
+  const { body, warnings } = build({ links, results: 'failure' })
+  assert.match(body, /```\n<https:\/\/example\.com\/compare\/v1\.\.\.v2\|Changelog> · <https:\/\/example\.com\/job\/1\|A&lt;b&gt;> · <https:\/\/github\.com/)
+  assert.deepEqual(warnings, [])
+})
+
+test('message: drops a malformed link or one Slack cannot render, with a warning', () => {
+  const { body, warnings } = build({ links: 'not a link\nBad: https://example.com/a|b' })
+  assert.match(body, /```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+  assert.deepEqual(warnings, [
+    'Dropped a links line: it must be "Text: URL".',
+    'Dropped a links line: its URL must be http(s) without whitespace, |, < or >.'
+  ])
 })
 
 const ENV = {
