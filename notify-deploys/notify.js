@@ -4,9 +4,10 @@ const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
 const SECTION_LIMIT = 3000
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
+const LINK = /\[([^\]]+)\]\(([^)]*)\)/g
 
 function outcome (results) {
-  // Unicode emoji, since shortcodes don't render in a code block.
+  // Unicode emoji, since shortcodes don't render in a table cell.
   if (results.includes('failure')) return { status: 'Failed', emoji: '❌' }
   if (results.includes('cancelled')) return { status: 'Cancelled', emoji: '⚠️' }
   // A skipped result means the change didn't fully run.
@@ -35,10 +36,22 @@ function slackLinks (text, warn) {
     .filter(([, url]) => url !== '')
 }
 
-function fit ({ text, room, warn }) {
-  if (text.length <= room) return text
-  warn(`Shortened the table to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
-  return text.slice(0, Math.max(room - 1, 0)).replace(/[\uD800-\uDBFF]$/, '').replace(/&[a-z]*$/, '') + '…'
+function richTextCell (elements) {
+  return { type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] }
+}
+
+function valueElements ({ label, value, warn }) {
+  const elements = []
+  let plainStart = 0
+  for (const match of value.matchAll(LINK)) {
+    const [link, text, url] = match
+    const shownUrl = slackUrl({ url, name: `the ${label} link "${text}"`, warn })
+    elements.push({ type: 'text', text: value.slice(plainStart, match.index) })
+    elements.push(shownUrl ? { type: 'link', url: shownUrl, text } : { type: 'text', text })
+    plainStart = match.index + link.length
+  }
+  elements.push({ type: 'text', text: value.slice(plainStart) })
+  return elements.filter((element) => element.text !== '')
 }
 
 function escape (text) {
@@ -56,7 +69,6 @@ function message ({ application, version, previousVersion, environment, link, de
   const { status, emoji } = outcome(resultList)
   // A failed change may not have published what the link points to.
   const shownLink = slackUrl({ url: status === 'Success' ? link : '', name: 'link', warn })
-  // A code block keeps the values aligned, two spaces past the longest label.
   const rows = [
     ['Outcome', `${emoji} ${status}`],
     ['Version', previousVersion && version && previousVersion !== version ? `${previousVersion} → ${version}` : version],
@@ -64,10 +76,14 @@ function message ({ application, version, previousVersion, environment, link, de
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
   ].filter(([, value]) => value !== '')
-  const width = Math.max(...rows.map(([label]) => label.length)) + 2
-  const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n').replace(/`/g, 'ˋ')
-  const head = `*${escape(application)}*\n\`\`\`\n`
-  const close = '\n```'
+  const table = {
+    type: 'table',
+    column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
+    rows: rows.map(([label, value]) => [
+      richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
+      richTextCell(valueElements({ label, value, warn }))
+    ])
+  }
   const linksOf = (extras) => [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
     ...extras,
@@ -81,12 +97,13 @@ function message ({ application, version, previousVersion, environment, link, de
   const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
-    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version].filter(Boolean).join(' ')),
+    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version.replace(LINK, '$1')].filter(Boolean).join(' ')),
     // No link previews, so each post stays compact.
     unfurl_links: false,
     unfurl_media: false,
     blocks: [
-      section(head + fit({ text: escape(table), room: SECTION_LIMIT - head.length - close.length, warn }) + close),
+      section(`*${escape(application)}*`),
+      table,
       section(linksOf(keptExtras))
     ]
   }
