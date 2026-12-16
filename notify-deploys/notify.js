@@ -4,7 +4,7 @@ const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
 const SECTION_LIMIT = 3000
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
-const LINK = /\[([^\]]+)\]\(([^)]*)\)/g
+const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)]*)\)/g
 
 function outcome (results) {
   // Unicode emoji, since shortcodes don't render in a table cell.
@@ -43,12 +43,12 @@ function richTextCell (elements) {
 function valueElements ({ label, value, warn }) {
   const elements = []
   let plainStart = 0
-  for (const match of value.matchAll(LINK)) {
-    const [link, text, url] = match
+  for (const match of value.matchAll(MARKDOWN_LINK)) {
+    const [markdown, text, url] = match
     const shownUrl = slackUrl({ url, name: `the ${label} link "${text}"`, warn })
     elements.push({ type: 'text', text: value.slice(plainStart, match.index) })
     elements.push(shownUrl ? { type: 'link', url: shownUrl, text } : { type: 'text', text })
-    plainStart = match.index + link.length
+    plainStart = match.index + markdown.length
   }
   elements.push({ type: 'text', text: value.slice(plainStart) })
   return elements.filter((element) => element.text !== '')
@@ -97,7 +97,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
-    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version.replace(LINK, '$1')].filter(Boolean).join(' ')),
+    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version.replace(MARKDOWN_LINK, '$1')].filter(Boolean).join(' ')),
     // No link previews, so each post stays compact.
     unfurl_links: false,
     unfurl_media: false,
