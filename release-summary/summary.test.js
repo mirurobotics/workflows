@@ -8,6 +8,8 @@ const { readNotes, notesWithoutSummary, writeSummary, summaryFromResult } = requ
 const NOTES = '## Changelog\n### Features\n* feat: a thing\n'
 const SUMMARY_BLOCK = '<!-- release-summary -->\n## Summary\n\n- Adds a thing (#1).\n\n<!-- /release-summary -->\n'
 const context = { repo: { owner: 'o', repo: 'r' } }
+const NEW_RESULT = JSON.stringify({ is_error: false, result: '- Fixes a typo (#2).' })
+const NEW_SUMMARY_BLOCK = SUMMARY_BLOCK.replace('- Adds a thing (#1).', '- Fixes a typo (#2).')
 
 function tempDir () {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'release-summary-'))
@@ -88,16 +90,16 @@ test('writeSummary: puts the summary above the notes', async () => {
 
 test('writeSummary: replaces an earlier summary without a warning', async () => {
   const warnings = []
-  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + NOTES, warnings })
-  assert.equal(updates[0].body, SUMMARY_BLOCK + NOTES)
+  const updates = await write(NEW_RESULT, { currentBody: SUMMARY_BLOCK + NOTES, warnings })
+  assert.equal(updates[0].body, NEW_SUMMARY_BLOCK + NOTES)
   assert.deepEqual(warnings, [])
 })
 
 test('writeSummary: keeps notes edited while Claude ran and replaces an earlier summary', async () => {
   const edited = `${NOTES}* fix: a typo\n`
   const warnings = []
-  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + edited, warnings })
-  assert.equal(updates[0].body, SUMMARY_BLOCK + edited)
+  const updates = await write(NEW_RESULT, { currentBody: SUMMARY_BLOCK + edited, warnings })
+  assert.equal(updates[0].body, NEW_SUMMARY_BLOCK + edited)
   assert.deepEqual(warnings, ['The release notes changed while Claude summarized them, so the summary covers the earlier notes. Re-run this job to summarize the current ones.'])
 })
 
