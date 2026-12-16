@@ -158,6 +158,13 @@ test('message: keeps backticks in a row from closing the code block', () => {
   assert.equal(body.split('```').length, 3)
 })
 
+test('message: shortens the table to fit Slack\'s section limit, with a warning', () => {
+  const { body, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}` })
+  assert.equal(body.length, 3000)
+  assert.match(body, /x…\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+  assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 3,000-character limit.'])
+})
+
 const ENV = {
   'INPUT_WEBHOOK-URL': 'https://hooks.example.com/services/1',
   INPUT_APPLICATION: 'Backend',

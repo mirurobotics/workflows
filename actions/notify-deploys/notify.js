@@ -2,6 +2,7 @@ const ENVIRONMENTS = { production: 'Production', staging: 'Staging', uat: 'UAT' 
 // Slack link syntax can't be escaped, so drop a URL containing its delimiters rather than lose the post.
 const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
+const SECTION_LIMIT = 3000
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
 
 function outcome (results) {
@@ -34,6 +35,12 @@ function slackLinks (text, warn) {
     .filter(([, url]) => url !== '')
 }
 
+function fit ({ text, room, warn }) {
+  if (text.length <= room) return text
+  warn('Shortened the table to fit Slack\'s 3,000-character limit.')
+  return text.slice(0, Math.max(room - 1, 0)) + '…'
+}
+
 function escape (text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -64,6 +71,8 @@ function message ({ application, version, previousVersion, environment, link, de
     ...slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`),
     `<${runUrl}|View run>`
   ].filter(Boolean).join(' · ')
+  const head = `*${escape(application)}*\n\`\`\`\n`
+  const tail = `\n\`\`\`\n${footer}`
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
     text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version].filter(Boolean).join(' ')),
@@ -72,7 +81,7 @@ function message ({ application, version, previousVersion, environment, link, de
     unfurl_media: false,
     blocks: [{
       type: 'section',
-      text: { type: 'mrkdwn', verbatim: true, text: `*${escape(application)}*\n\`\`\`\n${escape(table)}\n\`\`\`\n${footer}` }
+      text: { type: 'mrkdwn', verbatim: true, text: `${head}${fit({ text: escape(table), room: SECTION_LIMIT - head.length - tail.length, warn })}${tail}` }
     }]
   }
 }
