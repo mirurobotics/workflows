@@ -173,6 +173,13 @@ test('message: never cuts an escaped character or an emoji in half', () => {
   }
 })
 
+test('message: keeps the extra links when only the table is too long', () => {
+  const { body, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}`, extraLinks: 'Changelog: https://example.com/compare' })
+  assert.ok(body.length <= 3000)
+  assert.match(body, /x…\n```\n<https:\/\/example\.com\/compare\|Changelog> · /)
+  assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 3,000-character limit.'])
+})
+
 test('message: drops the extra links that would pass Slack\'s section limit, with a warning', () => {
   const extraLinks = Array.from({ length: 40 }, (_, i) => `Link ${i}: https://example.com/${'p'.repeat(80)}`).join('\n')
   const { body, warnings } = build({ extraLinks })

@@ -74,7 +74,8 @@ function message ({ application, version, previousVersion, environment, link, de
   ].filter(Boolean).join(' · ')
   const extras = slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`)
   const shownTable = escape(table)
-  const keptExtras = extras.filter((_, i) => head.length + shownTable.length + tailOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
+  const tableShare = Math.min(shownTable.length, SECTION_LIMIT / 2)
+  const keptExtras = extras.filter((_, i) => head.length + tableShare + tailOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
   if (keptExtras.length < extras.length) {
     warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
   }
