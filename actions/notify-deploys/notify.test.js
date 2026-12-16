@@ -181,13 +181,15 @@ test('message: keeps the extra links when only the table is too long', () => {
 })
 
 test('message: drops the extra links that would pass Slack\'s section limit, with a warning', () => {
-  const extraLinks = Array.from({ length: 40 }, (_, i) => `Link ${i}: https://example.com/${'p'.repeat(80)}`).join('\n')
+  const url = `https://example.com/${'p'.repeat(80)}`
+  const extraLinks = Array.from({ length: 40 }, (_, i) => `Link ${i}: ${url}`).join('\n')
   const { body, warnings } = build({ extraLinks })
+  const kept = body.split('|Link ').length - 1
+  assert.ok(kept > 0 && kept < 40)
+  assert.match(body, new RegExp(`\\|Link ${kept - 1}> · <https://github\\.com/example/repo/actions/runs/1\\|View run>$`))
   assert.ok(body.length <= 3000)
-  assert.match(body, /\|Link 0> · /)
-  assert.match(body, /\|View run>$/)
-  assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /^Dropped \d+ of extra-links to fit Slack's 3,000-character limit\.$/)
+  assert.ok(body.length + ` · <${url}|Link ${kept}>`.length > 3000)
+  assert.deepEqual(warnings, [`Dropped ${40 - kept} of extra-links to fit Slack's 3,000-character limit.`])
 })
 
 const ENV = {
