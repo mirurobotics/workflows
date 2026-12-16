@@ -29,5 +29,8 @@ jobs:
       - name: Test the shell lint script
         run: node --test surface-lint/*.test.js
 
+      - name: Test the notify-deploys action
+        run: node --test actions/notify-deploys/*.test.js
+
   surface-lint:
     uses: ./.github/workflows/surface-lint.yml
