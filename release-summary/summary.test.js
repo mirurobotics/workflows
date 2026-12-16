@@ -86,6 +86,13 @@ test('writeSummary: puts the summary above the notes', async () => {
   assert.deepEqual(warnings, [])
 })
 
+test('writeSummary: replaces an earlier summary without a warning', async () => {
+  const warnings = []
+  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + NOTES, warnings })
+  assert.equal(updates[0].body, SUMMARY_BLOCK + NOTES)
+  assert.deepEqual(warnings, [])
+})
+
 test('writeSummary: keeps notes edited while Claude ran and replaces an earlier summary', async () => {
   const edited = `${NOTES}* fix: a typo\n`
   const warnings = []
