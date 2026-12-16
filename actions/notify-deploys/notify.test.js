@@ -22,7 +22,8 @@ function build (overrides = {}) {
     warn: (text) => warnings.push(text),
     ...overrides
   })
-  return { payload, body: payload.blocks[0].text.text, warnings }
+  const [table, links] = payload.blocks.map((block) => block.text.text)
+  return { payload, table, links, body: `${table}\n${links}`, warnings }
 }
 
 test('message: aligns the rows in a code block and links the run', () => {
@@ -40,7 +41,7 @@ test('message: aligns the rows in a code block and links the run', () => {
   ].join('\n'))
   assert.equal(payload.unfurl_links, false)
   assert.equal(payload.unfurl_media, false)
-  assert.equal(payload.blocks[0].text.verbatim, true)
+  assert.deepEqual(payload.blocks.map((block) => block.text.verbatim), [true, true])
 })
 
 test('message: leaves out empty rows', () => {
@@ -159,9 +160,10 @@ test('message: keeps backticks in a row from closing the code block', () => {
 })
 
 test('message: shortens the table to fit Slack\'s section limit, with a warning', () => {
-  const { body, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}` })
-  assert.equal(body.length, 3000)
-  assert.match(body, /x…\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+  const { table, links, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}` })
+  assert.equal(table.length, 3000)
+  assert.match(table, /x…\n```$/)
+  assert.equal(links, `<${RUN_URL}|View run>`)
   assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 3,000-character limit.'])
 })
 
@@ -169,28 +171,27 @@ test('message: never cuts an escaped character or an emoji in half', () => {
   const shifts = ['', 'x', 'xx', 'xxx', 'xxxx']
   const values = [...shifts.map((shift) => shift + '&'.repeat(1000)), ...shifts.slice(0, 2).map((shift) => shift + '😀'.repeat(2000))]
   for (const value of values) {
-    const { body } = build({ details: `Plan: ${value}` })
-    assert.ok(body.length <= 3000)
-    assert.match(body, /(&amp;|😀)…\n```\n/)
+    const { table } = build({ details: `Plan: ${value}` })
+    assert.ok(table.length <= 3000)
+    assert.match(table, /(&amp;|😀)…\n```$/)
   }
 })
 
 test('message: keeps the extra links when only the table is too long', () => {
-  const { body, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}`, extraLinks: 'Changelog: https://example.com/compare' })
-  assert.ok(body.length <= 3000)
-  assert.match(body, /x…\n```\n<https:\/\/example\.com\/compare\|Changelog> · /)
+  const { links, warnings } = build({ details: `Plan: ${'x'.repeat(4000)}`, extraLinks: 'Changelog: https://example.com/compare' })
+  assert.equal(links, `<https://example.com/compare|Changelog> · <${RUN_URL}|View run>`)
   assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 3,000-character limit.'])
 })
 
 test('message: drops the extra links that would pass Slack\'s section limit, with a warning', () => {
   const url = `https://example.com/${'p'.repeat(80)}`
   const extraLinks = Array.from({ length: 40 }, (_, i) => `Link ${i}: ${url}`).join('\n')
-  const { body, warnings } = build({ extraLinks })
-  const kept = body.split('|Link ').length - 1
+  const { links, warnings } = build({ extraLinks })
+  const kept = links.split('|Link ').length - 1
   assert.ok(kept > 0 && kept < 40)
-  assert.match(body, new RegExp(`\\|Link ${kept - 1}> · <https://github\\.com/example/repo/actions/runs/1\\|View run>$`))
-  assert.ok(body.length <= 3000)
-  assert.ok(body.length + ` · <${url}|Link ${kept}>`.length > 3000)
+  assert.match(links, new RegExp(`\\|Link ${kept - 1}> · <https://github\\.com/example/repo/actions/runs/1\\|View run>$`))
+  assert.ok(links.length <= 3000)
+  assert.ok(links.length + ` · <${url}|Link ${kept}>`.length > 3000)
   assert.deepEqual(warnings, [`Dropped ${40 - kept} of extra-links to fit Slack's 3,000-character limit.`])
 })
 
@@ -220,7 +221,8 @@ test('main: posts the message built from the action inputs to the webhook', asyn
   assert.equal(options.signal, timeout.mock.calls[0].result)
   const payload = JSON.parse(options.body)
   assert.equal(payload.text, '[UAT] Success: Backend v1.2.3')
-  assert.match(payload.blocks[0].text.text, /Triggered by  octocat\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+  assert.match(payload.blocks[0].text.text, /Triggered by  octocat\n```$/)
+  assert.equal(payload.blocks[1].text.text, '<https://github.com/example/repo/actions/runs/1|View run>')
 })
 
 test('main: rejects when Slack answers with an error', async (t) => {
@@ -236,7 +238,7 @@ test('main: passes the optional inputs to the message', async (t) => {
     INPUT_DETAILS: 'Migrations: 2 applied',
     'INPUT_EXTRA-LINKS': 'Changelog: https://example.com/compare'
   })
-  const text = JSON.parse(fetch.mock.calls[0].arguments[1].body).blocks[0].text.text
+  const text = JSON.parse(fetch.mock.calls[0].arguments[1].body).blocks.map((block) => block.text.text).join('\n')
   assert.match(text, /Version       v1\.2\.2 → v1\.2\.3\n/)
   assert.match(text, /Migrations    2 applied\n/)
   assert.match(text, /<https:\/\/example\.com\/compare\|Changelog> · /)

@@ -67,29 +67,28 @@ function message ({ application, version, previousVersion, environment, link, de
   const width = Math.max(...rows.map(([label]) => label.length)) + 2
   const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n').replace(/`/g, 'ˋ')
   const head = `*${escape(application)}*\n\`\`\`\n`
-  const tailOf = (links) => '\n```\n' + [
+  const close = '\n```'
+  const linksOf = (extras) => [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
-    ...links,
+    ...extras,
     `<${runUrl}|View run>`
   ].filter(Boolean).join(' · ')
   const extras = slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`)
-  const shownTable = escape(table)
-  const tableShare = Math.min(shownTable.length, SECTION_LIMIT / 2)
-  const keptExtras = extras.filter((_, i) => head.length + tableShare + tailOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
+  const keptExtras = extras.filter((_, i) => linksOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
   if (keptExtras.length < extras.length) {
     warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
   }
-  const tail = tailOf(keptExtras)
+  const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
     text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version].filter(Boolean).join(' ')),
-    // No link previews, so each post stays one compact block.
+    // No link previews, so each post stays compact.
     unfurl_links: false,
     unfurl_media: false,
-    blocks: [{
-      type: 'section',
-      text: { type: 'mrkdwn', verbatim: true, text: `${head}${fit({ text: shownTable, room: SECTION_LIMIT - head.length - tail.length, warn })}${tail}` }
-    }]
+    blocks: [
+      section(head + fit({ text: escape(table), room: SECTION_LIMIT - head.length - close.length, warn }) + close),
+      section(linksOf(keptExtras))
+    ]
   }
 }
 
