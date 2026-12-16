@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { spawnSync } = require('node:child_process')
+const path = require('node:path')
 const { message, main } = require('./notify.js')
 
 const RUN_URL = 'https://github.com/example/repo/actions/runs/1'
@@ -170,13 +172,15 @@ const ENV = {
 
 test('main: posts the message built from the action inputs to the webhook', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const timeout = t.mock.method(AbortSignal, 'timeout')
   await main(ENV)
   assert.equal(fetch.mock.callCount(), 1)
   const [url, options] = fetch.mock.calls[0].arguments
   assert.equal(url, 'https://hooks.example.com/services/1')
   assert.equal(options.method, 'POST')
   assert.equal(options.headers['Content-Type'], 'application/json')
-  assert.ok(options.signal instanceof AbortSignal)
+  assert.deepEqual(timeout.mock.calls[0].arguments, [30000])
+  assert.equal(options.signal, timeout.mock.calls[0].result)
   const payload = JSON.parse(options.body)
   assert.equal(payload.text, '[UAT] Success: Backend v1.2.3')
   assert.match(payload.blocks[0].text.text, /Triggered by  octocat\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
@@ -199,4 +203,13 @@ test('main: passes the optional inputs to the message', async (t) => {
   assert.match(text, /Version       v1\.2\.2 → v1\.2\.3\n/)
   assert.match(text, /Migrations    2 applied\n/)
   assert.match(text, /<https:\/\/example\.com\/compare\|Changelog> · /)
+})
+
+test('notify.js: fails the step with an error annotation when the post fails', () => {
+  const run = spawnSync(process.execPath, [path.join(__dirname, 'notify.js')], {
+    env: { ...ENV, 'INPUT_WEBHOOK-URL': 'http://127.0.0.1:1' },
+    encoding: 'utf8'
+  })
+  assert.equal(run.status, 1)
+  assert.match(run.stdout, /^::error::fetch failed: \S/m)
 })
