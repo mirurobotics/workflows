@@ -66,13 +66,19 @@ function message ({ application, version, previousVersion, environment, link, de
   ].filter(([, value]) => value !== '')
   const width = Math.max(...rows.map(([label]) => label.length)) + 2
   const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n').replace(/`/g, 'ˋ')
-  const footer = [
+  const head = `*${escape(application)}*\n\`\`\`\n`
+  const tailOf = (links) => '\n```\n' + [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
-    ...slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`),
+    ...links,
     `<${runUrl}|View run>`
   ].filter(Boolean).join(' · ')
-  const head = `*${escape(application)}*\n\`\`\`\n`
-  const tail = `\n\`\`\`\n${footer}`
+  const extras = slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`)
+  const shownTable = escape(table)
+  const keptExtras = extras.filter((_, i) => head.length + shownTable.length + tailOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
+  if (keptExtras.length < extras.length) {
+    warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's 3,000-character limit.`)
+  }
+  const tail = tailOf(keptExtras)
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
     text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version].filter(Boolean).join(' ')),
@@ -81,7 +87,7 @@ function message ({ application, version, previousVersion, environment, link, de
     unfurl_media: false,
     blocks: [{
       type: 'section',
-      text: { type: 'mrkdwn', verbatim: true, text: `${head}${fit({ text: escape(table), room: SECTION_LIMIT - head.length - tail.length, warn })}${tail}` }
+      text: { type: 'mrkdwn', verbatim: true, text: `${head}${fit({ text: shownTable, room: SECTION_LIMIT - head.length - tail.length, warn })}${tail}` }
     }]
   }
 }

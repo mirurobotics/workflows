@@ -165,6 +165,16 @@ test('message: shortens the table to fit Slack\'s section limit, with a warning'
   assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 3,000-character limit.'])
 })
 
+test('message: drops the extra links that would pass Slack\'s section limit, with a warning', () => {
+  const extraLinks = Array.from({ length: 40 }, (_, i) => `Link ${i}: https://example.com/${'p'.repeat(80)}`).join('\n')
+  const { body, warnings } = build({ extraLinks })
+  assert.ok(body.length <= 3000)
+  assert.match(body, /\|Link 0> · /)
+  assert.match(body, /\|View run>$/)
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /^Dropped \d+ of extra-links to fit Slack's 3,000-character limit\.$/)
+})
+
 const ENV = {
   'INPUT_WEBHOOK-URL': 'https://hooks.example.com/services/1',
   INPUT_APPLICATION: 'Backend',
