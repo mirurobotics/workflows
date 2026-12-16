@@ -166,7 +166,9 @@ test('message: shortens the table to fit Slack\'s section limit, with a warning'
 })
 
 test('message: never cuts an escaped character or an emoji in half', () => {
-  for (const value of ['&'.repeat(1000), '😀'.repeat(2000), `x${'😀'.repeat(2000)}`]) {
+  const shifts = ['', 'x', 'xx', 'xxx', 'xxxx']
+  const values = [...shifts.map((shift) => shift + '&'.repeat(1000)), ...shifts.slice(0, 2).map((shift) => shift + '😀'.repeat(2000))]
+  for (const value of values) {
     const { body } = build({ details: `Plan: ${value}` })
     assert.ok(body.length <= 3000)
     assert.match(body, /(&amp;|😀)…\n```\n/)
