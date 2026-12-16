@@ -37,8 +37,8 @@ function slackLinks (text, warn) {
 
 function fit ({ text, room, warn }) {
   if (text.length <= room) return text
-  warn('Shortened the table to fit Slack\'s 3,000-character limit.')
-  return text.slice(0, Math.max(room - 1, 0)) + '…'
+  warn(`Shortened the table to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
+  return text.slice(0, Math.max(room - 1, 0)).replace(/[\uD800-\uDBFF]$/, '').replace(/&[a-z]*$/, '') + '…'
 }
 
 function escape (text) {
@@ -76,7 +76,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const shownTable = escape(table)
   const keptExtras = extras.filter((_, i) => head.length + shownTable.length + tailOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
   if (keptExtras.length < extras.length) {
-    warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's 3,000-character limit.`)
+    warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
   }
   const tail = tailOf(keptExtras)
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
