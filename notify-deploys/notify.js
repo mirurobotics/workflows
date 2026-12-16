@@ -58,10 +58,12 @@ function valueElements ({ label, value, warn }) {
 
 function fit ({ cells, warn }) {
   let room = TABLE_LIMIT
+  let isShortened = false
   const fitted = cells.map(([label, elements]) => {
     room -= label.length
     const kept = []
     for (const element of elements) {
+      if (element.text.length > room) isShortened = true
       if (room <= 0) break
       const text = element.text.length <= room ? element.text : element.text.slice(0, room - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
       kept.push({ ...element, text })
@@ -69,7 +71,7 @@ function fit ({ cells, warn }) {
     }
     return [label, kept]
   }).filter(([, elements]) => elements.length > 0)
-  if (room < 0) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
+  if (isShortened) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
   return fitted
 }
 

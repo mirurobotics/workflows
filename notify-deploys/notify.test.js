@@ -205,6 +205,13 @@ test('message: shortens the table to Slack\'s 10,000-character limit and drops t
   assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 10,000-character limit.'])
 })
 
+test('message: warns when the table fills the limit exactly and drops the rows after it', () => {
+  const room = 10000 - 'OutcomeVersionEnvironmentTriggered byPlan'.length - '✅ Successv1.2.3Stagingoctocat'.length
+  const { table, warnings } = build({ details: `Plan: ${'x'.repeat(room)}\nAfter: kept out` })
+  assert.deepEqual(table.rows, [...ROWS, row('Plan', text('x'.repeat(room)))])
+  assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 10,000-character limit.'])
+})
+
 test('message: never cuts an emoji in half when shortening the table', () => {
   const room = 10000 - 'OutcomeVersionEnvironmentTriggered byPlan'.length - '✅ Successv1.2.3Stagingoctocat'.length
   const { table } = build({ details: `Plan: ${'x'.repeat(room - 2)}😀😀` })
