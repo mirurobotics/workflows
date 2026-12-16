@@ -59,6 +59,7 @@ jobs:
       - name: Summarize the release notes
         if: steps.notes.outputs.release-id != ''
         working-directory: ${{ runner.temp }}
+        shell: bash
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

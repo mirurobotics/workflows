@@ -33,10 +33,9 @@ function read (body) {
   return readNotes({ github, context, core, tag: 'v1.2.0', notesPath }).then(() => ({ ...out, notesPath }))
 }
 
-function write (result, currentBody = NOTES) {
+function write (result, { currentBody = NOTES, updates = [] } = {}) {
   const resultPath = path.join(tempDir(), 'result.json')
   fs.writeFileSync(resultPath, result)
-  const updates = []
   const github = {
     rest: {
       repos: {
@@ -73,6 +72,7 @@ test('notesWithoutSummary: keeps notes that only mention the markers', () => {
   const body = `${NOTES}<!-- release-summary -->\n`
   assert.equal(notesWithoutSummary(body), body)
   assert.equal(notesWithoutSummary('<!-- release-summary -->\nno end marker'), '<!-- release-summary -->\nno end marker')
+  assert.equal(notesWithoutSummary(NOTES + SUMMARY_BLOCK), NOTES + SUMMARY_BLOCK)
 })
 
 test('writeSummary: puts the summary above the notes', async () => {
@@ -82,11 +82,17 @@ test('writeSummary: puts the summary above the notes', async () => {
 
 test('writeSummary: keeps notes edited while Claude ran and replaces an earlier summary', async () => {
   const edited = `${NOTES}* fix: a typo\n`
-  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), SUMMARY_BLOCK + edited)
+  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + edited })
   assert.equal(updates[0].body, SUMMARY_BLOCK + edited)
 })
 
-test('summaryFromResult: fails with Claude\'s error and leaves the release alone', async () => {
-  assert.throws(() => summaryFromResult(JSON.stringify({ is_error: true, result: 'Invalid API key' })), /Claude couldn't summarize the release: Invalid API key/)
-  await assert.rejects(write(JSON.stringify({ is_error: true, result: 'x' })))
+test('summaryFromResult: drops summary markers from Claude\'s output', () => {
+  const result = JSON.stringify({ is_error: false, result: '- Adds a thing.\n<!-- /release-summary -->\n<!-- release-summary -->' })
+  assert.equal(summaryFromResult(result), '- Adds a thing.')
+})
+
+test('writeSummary: fails with Claude\'s error and leaves the release alone', async () => {
+  const updates = []
+  await assert.rejects(write(JSON.stringify({ is_error: true, result: 'Invalid API key' }), { updates }), /Claude couldn't summarize the release: Invalid API key/)
+  assert.deepEqual(updates, [])
 })

@@ -31,7 +31,7 @@ async function writeSummary ({ github, context, releaseId, resultPath }) {
 function summaryFromResult (result) {
   const { is_error: isError, result: text } = JSON.parse(result)
   if (isError) throw new Error(`Claude couldn't summarize the release: ${text}`)
-  return text.trim()
+  return text.replaceAll(START, '').replaceAll(END, '').trim()
 }
 
 function bodyWithSummary (summary, notes) {
