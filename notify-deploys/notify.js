@@ -3,6 +3,7 @@ const ENVIRONMENTS = { production: 'Production', staging: 'Staging', uat: 'UAT' 
 const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
 const SECTION_LIMIT = 3000
+const TABLE_LIMIT = 10000
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
 const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)]*)\)/g
 
@@ -54,6 +55,23 @@ function valueElements ({ label, value, warn }) {
   return elements.filter((element) => element.text !== '')
 }
 
+function fit ({ cells, warn }) {
+  let room = TABLE_LIMIT
+  const fitted = cells.map(([label, elements]) => {
+    room -= label.length
+    const kept = []
+    for (const element of elements) {
+      if (room <= 0) break
+      const text = element.text.length <= room ? element.text : element.text.slice(0, room - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+      kept.push({ ...element, text })
+      room -= element.text.length
+    }
+    return [label, kept]
+  }).filter(([, elements]) => elements.length > 0)
+  if (room < 0) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
+  return fitted
+}
+
 function escape (text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -79,9 +97,9 @@ function message ({ application, version, previousVersion, environment, link, de
   const table = {
     type: 'table',
     column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
-    rows: rows.map(([label, value]) => [
+    rows: fit({ cells: rows.map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
       richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
-      richTextCell(valueElements({ label, value, warn }))
+      richTextCell(elements)
     ])
   }
   const linksOf = (extras) => [

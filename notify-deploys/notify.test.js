@@ -193,6 +193,19 @@ test('message: shows only the link text of the version in the fallback text', ()
   assert.equal(build({ version }).payload.text, '[Staging] Success: Backend release v1.2.3 with notes and log')
 })
 
+test('message: shortens the table to Slack\'s 10,000-character limit and drops the rows past it, with a warning', () => {
+  const room = 10000 - 'OutcomeVersionEnvironmentTriggered byPlan'.length - '✅ Successv1.2.3Stagingoctocat'.length
+  const { table, warnings } = build({ details: `Plan: ${'x'.repeat(room + 50)}\nAfter: kept out` })
+  assert.deepEqual(table.rows, [...ROWS, row('Plan', text('x'.repeat(room - 1) + '…'))])
+  assert.deepEqual(warnings, ['Shortened the table to fit Slack\'s 10,000-character limit.'])
+})
+
+test('message: never cuts an emoji in half when shortening the table', () => {
+  const room = 10000 - 'OutcomeVersionEnvironmentTriggered byPlan'.length - '✅ Successv1.2.3Stagingoctocat'.length
+  const { table } = build({ details: `Plan: ${'x'.repeat(room - 2)}😀😀` })
+  assert.deepEqual(table.rows.at(-1), row('Plan', text('x'.repeat(room - 2) + '…')))
+})
+
 test('message: adds extra links before View run on any outcome, skipping empty URLs', () => {
   const extraLinks = 'Changelog: https://example.com/compare/v1...v2\nTerraform plan: \nA<b>: https://example.com/job/1'
   const { links, warnings } = build({ extraLinks, results: 'failure' })
