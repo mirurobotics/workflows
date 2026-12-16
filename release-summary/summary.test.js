@@ -33,9 +33,13 @@ function read (body) {
   return readNotes({ github, context, core, tag: 'v1.2.0', notesPath }).then(() => ({ ...out, notesPath }))
 }
 
-function write (result, { currentBody = NOTES, updates = [] } = {}) {
-  const resultPath = path.join(tempDir(), 'result.json')
+function write (result, { currentBody = NOTES, updates = [], warnings = [] } = {}) {
+  const dir = tempDir()
+  const notesPath = path.join(dir, 'notes.md')
+  const resultPath = path.join(dir, 'result.json')
+  fs.writeFileSync(notesPath, NOTES)
   fs.writeFileSync(resultPath, result)
+  const core = { warning: (m) => warnings.push(m) }
   const github = {
     rest: {
       repos: {
@@ -44,7 +48,7 @@ function write (result, { currentBody = NOTES, updates = [] } = {}) {
       }
     }
   }
-  return writeSummary({ github, context, releaseId: 7, resultPath }).then(() => updates)
+  return writeSummary({ github, context, core, releaseId: 7, notesPath, resultPath }).then(() => updates)
 }
 
 test('readNotes: writes the notes and outputs the release ID', async () => {
@@ -76,14 +80,18 @@ test('notesWithoutSummary: keeps notes that only mention the markers', () => {
 })
 
 test('writeSummary: puts the summary above the notes', async () => {
-  const updates = await write(JSON.stringify({ is_error: false, result: '\n- Adds a thing (#1).\n' }))
+  const warnings = []
+  const updates = await write(JSON.stringify({ is_error: false, result: '\n- Adds a thing (#1).\n' }), { warnings })
   assert.deepEqual(updates, [{ owner: 'o', repo: 'r', release_id: 7, body: SUMMARY_BLOCK + NOTES }])
+  assert.deepEqual(warnings, [])
 })
 
 test('writeSummary: keeps notes edited while Claude ran and replaces an earlier summary', async () => {
   const edited = `${NOTES}* fix: a typo\n`
-  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + edited })
+  const warnings = []
+  const updates = await write(JSON.stringify({ is_error: false, result: '- Adds a thing (#1).' }), { currentBody: SUMMARY_BLOCK + edited, warnings })
   assert.equal(updates[0].body, SUMMARY_BLOCK + edited)
+  assert.deepEqual(warnings, ['The release notes changed while Claude summarized them, so the summary covers the earlier notes. Re-run this job to summarize the current ones.'])
 })
 
 test('summaryFromResult: drops summary markers from Claude\'s output', () => {

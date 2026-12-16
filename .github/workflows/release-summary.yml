@@ -75,4 +75,4 @@ jobs:
           RELEASE_ID: ${{ steps.notes.outputs.release-id }}
         with:
           script: |
-            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).writeSummary({ github, context, releaseId: Number(process.env.RELEASE_ID), resultPath: process.env.RESULT })
+            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).writeSummary({ github, context, core, releaseId: Number(process.env.RELEASE_ID), notesPath: process.env.NOTES, resultPath: process.env.RESULT })

@@ -20,11 +20,13 @@ function notesWithoutSummary (body) {
   return text.slice(end + END.length).trimStart()
 }
 
-async function writeSummary ({ github, context, releaseId, resultPath }) {
+async function writeSummary ({ github, context, core, releaseId, notesPath, resultPath }) {
   const summary = summaryFromResult(fs.readFileSync(resultPath, 'utf8'))
   const release = { ...context.repo, release_id: releaseId }
   const current = (await github.rest.repos.getRelease({ ...release, request: { signal: AbortSignal.timeout(API_TIMEOUT_MS) } })).data
-  const body = bodyWithSummary(summary, notesWithoutSummary(current.body))
+  const notes = notesWithoutSummary(current.body)
+  if (notes !== fs.readFileSync(notesPath, 'utf8')) core.warning('The release notes changed while Claude summarized them, so the summary covers the earlier notes. Re-run this job to summarize the current ones.')
+  const body = bodyWithSummary(summary, notes)
   await github.rest.repos.updateRelease({ ...release, body, request: { signal: AbortSignal.timeout(API_TIMEOUT_MS) } })
 }
 
