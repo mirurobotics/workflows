@@ -117,6 +117,8 @@ test('main: posts the message built from the action inputs to the webhook', asyn
   const [url, options] = fetch.mock.calls[0].arguments
   assert.equal(url, 'https://hooks.example.com/services/1')
   assert.equal(options.method, 'POST')
+  assert.equal(options.headers['Content-Type'], 'application/json')
+  assert.ok(options.signal instanceof AbortSignal)
   const payload = JSON.parse(options.body)
   assert.equal(payload.text, '[UAT] Success: Backend v1.2.3')
   assert.match(payload.blocks[0].text.text, /Triggered by  octocat\n```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
