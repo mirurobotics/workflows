@@ -113,6 +113,11 @@ test('message: adds detail rows, aligned with the others', () => {
   assert.deepEqual(warnings, [])
 })
 
+test('message: sizes the label column by the rows shown', () => {
+  const { body } = build({ details: 'Database migrations applied: ' })
+  assert.match(body, /Triggered by  octocat\n```/)
+})
+
 test('message: drops a malformed detail line, with a warning', () => {
   const { body, warnings } = build({ details: 'Migrations 2 applied\n: no label\nWho: <!here>' })
   assert.match(body, /Who           &lt;!here&gt;\n```/)
@@ -137,7 +142,7 @@ test('message: drops a malformed extra link or one Slack cannot render, with a w
   assert.match(body, /```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
   assert.deepEqual(warnings, [
     'Dropped a line of extra-links: it must be "Text: URL".',
-    'Dropped link: it must be an http(s) URL without whitespace, |, < or >.'
+    'Dropped extra-links "Bad": it must be an http(s) URL without whitespace, |, < or >.'
   ])
 })
 

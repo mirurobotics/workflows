@@ -22,15 +22,15 @@ function pairs ({ text, input, format, warn }) {
   })
 }
 
-function slackUrl (url, warn) {
+function slackUrl ({ url, name, warn }) {
   if (url === '' || SLACK_URL.test(url)) return url
-  warn('Dropped link: it must be an http(s) URL without whitespace, |, < or >.')
+  warn(`Dropped ${name}: it must be an http(s) URL without whitespace, |, < or >.`)
   return ''
 }
 
 function slackLinks (text, warn) {
   return pairs({ text, input: 'extra-links', format: 'Text: URL', warn })
-    .map(([linkText, url]) => [linkText, slackUrl(url, warn)])
+    .map(([linkText, url]) => [linkText, slackUrl({ url, name: `extra-links "${linkText}"`, warn })])
     .filter(([, url]) => url !== '')
 }
 
@@ -48,7 +48,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const environmentName = ENVIRONMENTS[environment] || ''
   const { status, emoji } = outcome(resultList)
   // A failed change may not have published what the link points to.
-  const shownLink = slackUrl(status === 'Success' ? link : '', warn)
+  const shownLink = slackUrl({ url: status === 'Success' ? link : '', name: 'link', warn })
   // A code block keeps the values aligned, two spaces past the longest label.
   const rows = [
     ['Outcome', `${emoji} ${status}`],

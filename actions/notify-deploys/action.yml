@@ -28,7 +28,7 @@ inputs:
   extra-links:
     description: >-
       Extra links before View run, one "Text: URL" per line, e.g. "Changelog: https://…". Shown whatever the outcome.
-      A link with an empty URL is left out.
+      A link with an empty URL is left out, and a malformed line or bad URL is dropped with a warning.
     default: ''
   results:
     description: >-
