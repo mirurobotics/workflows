@@ -25,7 +25,7 @@ inputs:
       Extra rows after the standard ones, one "Label: value" per line, e.g. "Migrations: 2 applied".
       A row with an empty value is left out, and a line without a colon is dropped with a warning.
     default: ''
-  links:
+  extra-links:
     description: >-
       Extra links before View run, one "Text: URL" per line, e.g. "Changelog: https://…". Shown whatever the outcome.
       A link with an empty URL is left out.

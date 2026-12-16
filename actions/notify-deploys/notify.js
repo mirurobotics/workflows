@@ -17,25 +17,28 @@ function pairs ({ text, input, format, warn }) {
   return text.split('\n').filter((line) => line.trim() !== '').flatMap((line) => {
     const match = PAIR.exec(line)
     if (match) return [match.slice(1)]
-    warn(`Dropped a ${input} line: it must be "${format}".`)
+    warn(`Dropped a line of ${input}: it must be "${format}".`)
     return []
   })
 }
 
+function slackUrl (url, warn) {
+  if (url === '' || SLACK_URL.test(url)) return url
+  warn('Dropped link: it must be an http(s) URL without whitespace, |, < or >.')
+  return ''
+}
+
 function slackLinks (text, warn) {
-  return pairs({ text, input: 'links', format: 'Text: URL', warn }).filter(([, url]) => {
-    if (url === '') return false
-    if (SLACK_URL.test(url)) return true
-    warn('Dropped a links line: its URL must be http(s) without whitespace, |, < or >.')
-    return false
-  })
+  return pairs({ text, input: 'extra-links', format: 'Text: URL', warn })
+    .map(([linkText, url]) => [linkText, slackUrl(url, warn)])
+    .filter(([, url]) => url !== '')
 }
 
 function escape (text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function message ({ application, version, previousVersion, environment, link, details, links, results, actor, runUrl, warn }) {
+function message ({ application, version, previousVersion, environment, link, details, extraLinks, results, actor, runUrl, warn }) {
   const resultList = results.split(/\s+/).filter(Boolean)
   // GitHub doesn't enforce required inputs on JavaScript actions.
   if (!application || resultList.length === 0) throw new Error('The application and results inputs are required.')
@@ -45,11 +48,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const environmentName = ENVIRONMENTS[environment] || ''
   const { status, emoji } = outcome(resultList)
   // A failed change may not have published what the link points to.
-  let shownLink = status === 'Success' ? link : ''
-  if (shownLink && !SLACK_URL.test(shownLink)) {
-    warn('Dropped link: it must be an http(s) URL without whitespace, |, < or >.')
-    shownLink = ''
-  }
+  const shownLink = slackUrl(status === 'Success' ? link : '', warn)
   // A code block keeps the values aligned, two spaces past the longest label.
   const rows = [
     ['Outcome', `${emoji} ${status}`],
@@ -57,12 +56,12 @@ function message ({ application, version, previousVersion, environment, link, de
     ['Environment', environmentName],
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
-  ]
+  ].filter(([, value]) => value !== '')
   const width = Math.max(...rows.map(([label]) => label.length)) + 2
-  const table = rows.filter(([, value]) => value !== '').map(([label, value]) => label.padEnd(width) + value).join('\n')
+  const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n')
   const footer = [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
-    ...slackLinks(links, warn).map(([text, url]) => `<${url}|${escape(text)}>`),
+    ...slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`),
     `<${runUrl}|View run>`
   ].filter(Boolean).join(' · ')
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
@@ -97,7 +96,7 @@ async function main (env) {
     environment: input('environment'),
     link: input('link'),
     details: input('details'),
-    links: input('links'),
+    extraLinks: input('extra-links'),
     results: input('results'),
     actor: env.GITHUB_TRIGGERING_ACTOR || '',
     runUrl: `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`,

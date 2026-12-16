@@ -13,7 +13,7 @@ function build (overrides = {}) {
     environment: 'staging',
     link: '',
     details: '',
-    links: '',
+    extraLinks: '',
     results: 'success success',
     actor: 'octocat',
     runUrl: RUN_URL,
@@ -117,22 +117,27 @@ test('message: drops a malformed detail line, with a warning', () => {
   const { body, warnings } = build({ details: 'Migrations 2 applied\n: no label\nWho: <!here>' })
   assert.match(body, /Who           &lt;!here&gt;\n```/)
   assert.doesNotMatch(body, /Migrations|no label/)
-  assert.deepEqual(warnings, ['Dropped a details line: it must be "Label: value".', 'Dropped a details line: it must be "Label: value".'])
+  assert.deepEqual(warnings, ['Dropped a line of details: it must be "Label: value".', 'Dropped a line of details: it must be "Label: value".'])
 })
 
-test('message: adds links before View run on any outcome, skipping empty URLs', () => {
-  const links = 'Changelog: https://example.com/compare/v1...v2\nTerraform plan: \nA<b>: https://example.com/job/1'
-  const { body, warnings } = build({ links, results: 'failure' })
+test('message: adds extra links before View run on any outcome, skipping empty URLs', () => {
+  const extraLinks = 'Changelog: https://example.com/compare/v1...v2\nTerraform plan: \nA<b>: https://example.com/job/1'
+  const { body, warnings } = build({ extraLinks, results: 'failure' })
   assert.match(body, /```\n<https:\/\/example\.com\/compare\/v1\.\.\.v2\|Changelog> · <https:\/\/example\.com\/job\/1\|A&lt;b&gt;> · <https:\/\/github\.com/)
   assert.deepEqual(warnings, [])
 })
 
-test('message: drops a malformed link or one Slack cannot render, with a warning', () => {
-  const { body, warnings } = build({ links: 'not a link\nBad: https://example.com/a|b' })
+test('message: puts the link first, then extra links, then View run', () => {
+  const { body } = build({ link: 'https://example.com/release', extraLinks: 'Changelog: https://example.com/compare' })
+  assert.match(body, /```\n<https:\/\/example\.com\/release\|Open Backend> · <https:\/\/example\.com\/compare\|Changelog> · <https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
+})
+
+test('message: drops a malformed extra link or one Slack cannot render, with a warning', () => {
+  const { body, warnings } = build({ extraLinks: 'not a link\nBad: https://example.com/a|b' })
   assert.match(body, /```\n<https:\/\/github\.com\/example\/repo\/actions\/runs\/1\|View run>$/)
   assert.deepEqual(warnings, [
-    'Dropped a links line: it must be "Text: URL".',
-    'Dropped a links line: its URL must be http(s) without whitespace, |, < or >.'
+    'Dropped a line of extra-links: it must be "Text: URL".',
+    'Dropped link: it must be an http(s) URL without whitespace, |, < or >.'
   ])
 })
 
