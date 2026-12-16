@@ -1,0 +1,95 @@
+name: Release Summary
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The published release's tag, e.g. github.ref_name.
+        type: string
+        required: true
+      runs-on:
+        description: Runner label
+        type: string
+        default: ubuntu-latest
+      model:
+        description: Claude model that writes the summary
+        type: string
+        default: claude-sonnet-5-5
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Anthropic API key. Set this or CLAUDE_CODE_OAUTH_TOKEN.
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Claude Code OAuth token from `claude setup-token`. Set this or ANTHROPIC_API_KEY.
+        required: false
+
+env:
+  SUMMARY_START: '<!-- release-summary -->'
+  SUMMARY_END: '<!-- /release-summary -->'
+
+jobs:
+  summarize:
+    timeout-minutes: 10
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      NOTES: ${{ github.workspace }}/release-notes.md
+      SUMMARY: ${{ github.workspace }}/release-summary.md
+    steps:
+      - name: Checkout Release Summary Prompt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: release-summary-src
+          sparse-checkout: release-summary
+          persist-credentials: false
+
+      - name: Install Claude Code
+        env:
+          CLAUDE_CODE_VERSION: 2.1.284
+        run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
+      - name: Read the release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$TAG" --json body \
+            | jq -r --arg start "$SUMMARY_START" --arg end "$SUMMARY_END" '
+              .body | split($end) as $parts
+              | if startswith($start) and ($parts | length) > 1
+                then $parts[1:] | join($end) | sub("^\\s+"; "")
+                else . end' >"$NOTES"
+          if grep -q '[^[:space:]]' "$NOTES"; then
+            echo "has-notes=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Summarize the release notes
+        if: steps.notes.outputs.has-notes == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ inputs.model }}
+          PROMPT: ${{ github.workspace }}/release-summary-src/release-summary/prompt.md
+        run: |
+          claude -p --model "$MODEL" --tools "" --output-format json \
+            --system-prompt-file "$PROMPT" <"$NOTES" \
+            | jq -r 'if .is_error then error(.result) else .result end' >"$SUMMARY"
+
+      - name: Write the summary into the release
+        if: steps.notes.outputs.has-notes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BODY: ${{ runner.temp }}/release-body.md
+        run: |
+          {
+            printf '%s\n## Summary\n\n%s\n\n%s\n' "$SUMMARY_START" "$(<"$SUMMARY")" "$SUMMARY_END"
+            cat "$NOTES"
+          } >"$BODY"
+          gh release edit "$TAG" --notes-file "$BODY"
