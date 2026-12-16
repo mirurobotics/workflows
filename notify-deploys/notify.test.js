@@ -116,6 +116,11 @@ test('message: shows the version it replaces when it differs', () => {
   assert.deepEqual(build({ previousVersion: 'v1.2.1', version: '' }).table.rows, [ROWS[0], ROWS[2], ROWS[3]])
 })
 
+test('message: compares versions by their link text', () => {
+  const { table } = build({ previousVersion: 'v1.2.3', version: '[v1.2.3](https://example.com/v1.2.3)' })
+  assert.deepEqual(table.rows[1], row('Version', link('https://example.com/v1.2.3', 'v1.2.3')))
+})
+
 test('message: adds detail rows after the others', () => {
   const details = 'Infrastructure: 9d0af41\n\n  Terraform :  1 to add, 0 to change  \nMigrations:   '
   const { table, warnings } = build({ details })
@@ -204,6 +209,21 @@ test('message: never cuts an emoji in half when shortening the table', () => {
   const room = 10000 - 'OutcomeVersionEnvironmentTriggered byPlan'.length - '✅ Successv1.2.3Stagingoctocat'.length
   const { table } = build({ details: `Plan: ${'x'.repeat(room - 2)}😀😀` })
   assert.deepEqual(table.rows.at(-1), row('Plan', text('x'.repeat(room - 2) + '…')))
+})
+
+test('message: drops the rows past Slack\'s 100-row limit, with a warning', () => {
+  const details = Array.from({ length: 100 }, (_, i) => `Row ${i}: ${i}`).join('\n')
+  const { table, warnings } = build({ details })
+  assert.equal(table.rows.length, 100)
+  assert.deepEqual(table.rows.at(-1), row('Row 95', text('95')))
+  assert.deepEqual(warnings, ['Dropped 4 rows to fit Slack\'s 100-row limit.'])
+})
+
+test('message: does not read a link across lines, so its text cannot start a workflow command', () => {
+  const version = '[v1\n::error::x](ftp://example.com)'
+  const { table, warnings } = build({ version })
+  assert.deepEqual(table.rows[1], row('Version', text(version)))
+  assert.deepEqual(warnings, [])
 })
 
 test('message: adds extra links before View run on any outcome, skipping empty URLs', () => {

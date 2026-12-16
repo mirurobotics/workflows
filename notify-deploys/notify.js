@@ -4,8 +4,9 @@ const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
 const SECTION_LIMIT = 3000
 const TABLE_LIMIT = 10000
+const TABLE_ROWS = 100
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
-const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)]*)\)/g
+const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^)\n]*)\)/g
 
 function outcome (results) {
   // Unicode emoji, since shortcodes don't render in a table cell.
@@ -69,7 +70,12 @@ function fit ({ cells, warn }) {
     return [label, kept]
   }).filter(([, elements]) => elements.length > 0)
   if (room < 0) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
-  return fitted
+  if (fitted.length > TABLE_ROWS) warn(`Dropped ${fitted.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
+  return fitted.slice(0, TABLE_ROWS)
+}
+
+function plainText (value) {
+  return value.replace(MARKDOWN_LINK, '$1')
 }
 
 function escape (text) {
@@ -89,7 +95,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const shownLink = slackUrl({ url: status === 'Success' ? link : '', name: 'link', warn })
   const rows = [
     ['Outcome', `${emoji} ${status}`],
-    ['Version', previousVersion && version && previousVersion !== version ? `${previousVersion} → ${version}` : version],
+    ['Version', previousVersion && version && plainText(previousVersion) !== plainText(version) ? `${previousVersion} → ${version}` : version],
     ['Environment', environmentName],
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
@@ -115,7 +121,7 @@ function message ({ application, version, previousVersion, environment, link, de
   const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
-    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version.replace(MARKDOWN_LINK, '$1')].filter(Boolean).join(' ')),
+    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, plainText(version)].filter(Boolean).join(' ')),
     // No link previews, so each post stays compact.
     unfurl_links: false,
     unfurl_media: false,
