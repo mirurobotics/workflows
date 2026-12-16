@@ -78,7 +78,7 @@ test('message: drops a link Slack cannot render, with a warning', () => {
   for (const link of ['https://example.com/a|b', 'https://example.com/a b', 'https://example.com/a<b', 'https://example.com/a>b', 'ftp://example.com']) {
     const { body, warnings } = build({ link })
     assert.doesNotMatch(body, /Open Backend/)
-    assert.equal(warnings.length, 1)
+    assert.deepEqual(warnings, ['Dropped link: it must be an http(s) URL without whitespace, |, < or >.'])
   }
 })
 
@@ -152,7 +152,8 @@ test('message: drops a malformed extra link or one Slack cannot render, with a w
 })
 
 test('message: keeps backticks in a row from closing the code block', () => {
-  const { body } = build({ details: 'Commit: fix ```x```' })
+  const { body } = build({ version: '```v1```', details: 'Commit: fix ```x```' })
+  assert.match(body, /Version       ˋˋˋv1ˋˋˋ\n/)
   assert.match(body, /Commit        fix ˋˋˋxˋˋˋ\n```\n/)
   assert.equal(body.split('```').length, 3)
 })
