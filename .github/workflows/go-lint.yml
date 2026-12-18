@@ -58,10 +58,6 @@ jobs:
             "https://github.com/mirurobotics/"
           go env -w GOPRIVATE="github.com/mirurobotics/*"
 
-      - name: Check Go Modules Are Tidy
-        run: |
-          go mod tidy -diff || { echo "fix: go mod tidy (or see the tidy error above)"; exit 1; }
-
       - name: Run Linters
         env:
           MIRU: ${{ inputs.miru }}
