@@ -3,10 +3,13 @@ const ENVIRONMENTS = { production: 'Production', staging: 'Staging', uat: 'UAT' 
 const SLACK_URL = /^https?:\/\/[^\s|<>]+$/
 const POST_TIMEOUT_MS = 30000
 const SECTION_LIMIT = 3000
+const TABLE_LIMIT = 10000
+const TABLE_ROWS = 100
 const PAIR = /^\s*([^:]*[^:\s])\s*:\s*(.*?)\s*$/
+const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)]*)\)/g
 
 function outcome (results) {
-  // Unicode emoji, since shortcodes don't render in a code block.
+  // Unicode emoji, since shortcodes don't render in a table cell.
   if (results.includes('failure')) return { status: 'Failed', emoji: '❌' }
   if (results.includes('cancelled')) return { status: 'Cancelled', emoji: '⚠️' }
   // A skipped result means the change didn't fully run.
@@ -35,10 +38,45 @@ function slackLinks (text, warn) {
     .filter(([, url]) => url !== '')
 }
 
-function fit ({ text, room, warn }) {
-  if (text.length <= room) return text
-  warn(`Shortened the table to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
-  return text.slice(0, Math.max(room - 1, 0)).replace(/[\uD800-\uDBFF]$/, '').replace(/&[a-z]*$/, '') + '…'
+function richTextCell (elements) {
+  return { type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] }
+}
+
+function valueElements ({ label, value, warn }) {
+  const elements = []
+  let plainStart = 0
+  for (const match of value.matchAll(MARKDOWN_LINK)) {
+    const [markdown, text, url] = match
+    const shownUrl = slackUrl({ url, name: `the ${label} link "${text}"`, warn })
+    elements.push({ type: 'text', text: value.slice(plainStart, match.index) })
+    elements.push(shownUrl ? { type: 'link', url: shownUrl, text } : { type: 'text', text })
+    plainStart = match.index + markdown.length
+  }
+  elements.push({ type: 'text', text: value.slice(plainStart) })
+  return elements.filter((element) => element.text !== '')
+}
+
+function fit ({ cells, warn }) {
+  let room = TABLE_LIMIT
+  let isShortened = false
+  const fitted = cells.map(([label, elements]) => {
+    room -= label.length
+    const kept = []
+    for (const element of elements) {
+      if (element.text.length > room) isShortened = true
+      if (room <= 0) break
+      const text = element.text.length <= room ? element.text : element.text.slice(0, room - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+      kept.push({ ...element, text })
+      room -= element.text.length
+    }
+    return [label, kept]
+  }).filter(([, elements]) => elements.length > 0)
+  if (isShortened) warn(`Shortened the table to fit Slack's ${TABLE_LIMIT.toLocaleString('en-US')}-character limit.`)
+  return fitted
+}
+
+function plainText (value) {
+  return value.replace(MARKDOWN_LINK, '$1')
 }
 
 function escape (text) {
@@ -56,18 +94,22 @@ function message ({ application, version, previousVersion, environment, link, de
   const { status, emoji } = outcome(resultList)
   // A failed change may not have published what the link points to.
   const shownLink = slackUrl({ url: status === 'Success' ? link : '', name: 'link', warn })
-  // A code block keeps the values aligned, two spaces past the longest label.
   const rows = [
     ['Outcome', `${emoji} ${status}`],
-    ['Version', previousVersion && version && previousVersion !== version ? `${previousVersion} → ${version}` : version],
+    ['Version', previousVersion && version && plainText(previousVersion) !== plainText(version) ? `${previousVersion} → ${version}` : version],
     ['Environment', environmentName],
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
   ].filter(([, value]) => value !== '')
-  const width = Math.max(...rows.map(([label]) => label.length)) + 2
-  const table = rows.map(([label, value]) => label.padEnd(width) + value).join('\n').replace(/`/g, 'ˋ')
-  const head = `*${escape(application)}*\n\`\`\`\n`
-  const close = '\n```'
+  if (rows.length > TABLE_ROWS) warn(`Dropped ${rows.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
+  const table = {
+    type: 'table',
+    column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
+    rows: fit({ cells: rows.slice(0, TABLE_ROWS).map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
+      richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
+      richTextCell(elements)
+    ])
+  }
   const linksOf = (extras) => [
     shownLink && `<${shownLink}|Open ${escape(application)}>`,
     ...extras,
@@ -81,12 +123,13 @@ function message ({ application, version, previousVersion, environment, link, de
   const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
   // Escape Slack's control characters and turn off mention parsing so an input can't ping or fake a link.
   return {
-    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, version].filter(Boolean).join(' ')),
+    text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, plainText(version)].filter(Boolean).join(' ')),
     // No link previews, so each post stays compact.
     unfurl_links: false,
     unfurl_media: false,
     blocks: [
-      section(head + fit({ text: escape(table), room: SECTION_LIMIT - head.length - close.length, warn }) + close),
+      section(`*${escape(application)}*`),
+      table,
       section(linksOf(keptExtras))
     ]
   }
@@ -102,6 +145,10 @@ async function post (webhookUrl, payload) {
   if (!response.ok) throw new Error(`Slack answered ${response.status}: ${await response.text()}`)
 }
 
+function workflowCommand (name, text) {
+  return `::${name}::${text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`
+}
+
 async function main (env) {
   const input = (name) => env[`INPUT_${name.toUpperCase()}`] || ''
   const payload = message({
@@ -115,14 +162,14 @@ async function main (env) {
     results: input('results'),
     actor: env.GITHUB_TRIGGERING_ACTOR || '',
     runUrl: `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`,
-    warn: (text) => console.log(`::warning::${text}`)
+    warn: (text) => console.log(workflowCommand('warning', text))
   })
   await post(input('webhook-url'), payload)
 }
 
 if (require.main === module) {
   main(process.env).catch((err) => {
-    console.log(`::error::${err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message}`)
+    console.log(workflowCommand('error', err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message))
     process.exitCode = 1
   })
 }
