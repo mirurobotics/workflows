@@ -20,10 +20,6 @@ on:
         description: "Fail a PR whose description links no Linear issue"
         type: boolean
         default: true
-      require-conventional-title:
-        description: "Fail a PR whose title isn't a Conventional Commit"
-        type: boolean
-        default: true
 
 jobs:
   # Callers should grant `pull-requests: read` so the check reads the live description.
@@ -33,8 +29,7 @@ jobs:
     # Every edit re-runs, title-only too: a skipped run would count as a pass
     # over an earlier failure on the same head.
     if: >-
-      (inputs.max-chars > 0 || inputs.require-linear-issue || inputs.require-conventional-title)
-      && github.event_name == 'pull_request'
+      github.event_name == 'pull_request'
       && github.event.pull_request.user.type != 'Bot'
     runs-on: ${{ inputs.runs-on }}
     concurrency:
@@ -55,8 +50,7 @@ jobs:
         env:
           MAX_CHARS: ${{ inputs.max-chars }}
           REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
-          REQUIRE_CONVENTIONAL_TITLE: ${{ inputs.require-conventional-title }}
         with:
           script: |
             const lib = `${process.env.GITHUB_WORKSPACE}/pr-description-src/pr-description`
-            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireConventionalTitle: process.env.REQUIRE_CONVENTIONAL_TITLE === 'true' })
+            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true' })

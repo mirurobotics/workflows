@@ -13,7 +13,7 @@ function countedText (body) {
   return text.split('\n').filter((line) => !BOILERPLATE.test(line.trim())).join('\n').trim()
 }
 
-async function check ({ github, context, core, limit, requireLinearIssue, requireConventionalTitle }) {
+async function check ({ github, context, core, limit, requireLinearIssue }) {
   let pr = context.payload.pull_request
   let live = true
   try {
@@ -27,7 +27,7 @@ async function check ({ github, context, core, limit, requireLinearIssue, requir
   const text = countedText(pr.body)
   if (text.startsWith('> **Reference PR')) return core.info('Mikado reference PR, skipping.')
   const recheck = live ? 're-run this job' : 'push a commit to re-check'
-  if (requireConventionalTitle && !CONVENTIONAL_TITLE.test(pr.title)) core.setFailed(`PR title isn't a Conventional Commit. Retitle it as \`type(scope)!: summary\`, with scope and \`!\` optional and type one of ${COMMIT_TYPES.join(', ')}, then ${recheck}.`)
+  if (!CONVENTIONAL_TITLE.test(pr.title)) core.setFailed(`PR title isn't a Conventional Commit. Retitle it as \`type(scope)!: summary\`, with scope and \`!\` optional and type one of ${COMMIT_TYPES.join(', ')}, then ${recheck}.`)
   const chars = [...text].length
   if (limit > 0) core.info(`PR description is ${chars} characters; the limit is ${limit}.`)
   if (limit > 0 && chars > limit) {
