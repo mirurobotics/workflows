@@ -59,7 +59,8 @@ jobs:
           go env -w GOPRIVATE="github.com/mirurobotics/*"
 
       - name: Check Go Modules Are Tidy
-        run: go mod tidy -diff || { echo "fix: go mod tidy"; exit 1; }
+        run: |
+          go mod tidy -diff || { echo "fix: go mod tidy"; exit 1; }
 
       - name: Run Linters
         env:
