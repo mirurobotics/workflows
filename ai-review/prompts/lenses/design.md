@@ -40,5 +40,6 @@ A design finding is posted as an inline comment on a line the
 PR changes, starting "Design (high, D<n>):" or
 "Design (medium, D<n>):", in at most 4 short sentences: what is
 wrong, the alternative, and what it removes. A D5 finding ends
-with the decision the author has to make. Post every design
-finding you keep now, so the author can rework the design once.
+with the decision the author has to make. Every kept design
+finding is posted in the round that finds it, so the author can
+rework the design once.
