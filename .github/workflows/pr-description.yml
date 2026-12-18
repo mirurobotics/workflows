@@ -28,9 +28,7 @@ jobs:
     name: pr-description
     # Every edit re-runs, title-only too: a skipped run would count as a pass
     # over an earlier failure on the same head.
-    if: >-
-      github.event_name == 'pull_request'
-      && github.event.pull_request.user.type != 'Bot'
+    if: github.event_name == 'pull_request'
     runs-on: ${{ inputs.runs-on }}
     concurrency:
       group: pr-description-${{ github.repository }}-${{ github.event.pull_request.number }}

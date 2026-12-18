@@ -28,6 +28,7 @@ async function check ({ github, context, core, limit, requireLinearIssue }) {
   if (text.startsWith('> **Reference PR')) return core.info('Mikado reference PR, skipping.')
   const recheck = live ? 're-run this job' : 'push a commit to re-check'
   if (!CONVENTIONAL_TITLE.test(pr.title)) core.setFailed(`PR title isn't a Conventional Commit. Retitle it as \`type(scope)!: summary\`, with scope and \`!\` optional and type one of ${COMMIT_TYPES.join(', ')}, then ${recheck}.`)
+  if (pr.user.type === 'Bot') return
   const chars = [...text].length
   if (limit > 0) core.info(`PR description is ${chars} characters; the limit is ${limit}.`)
   if (limit > 0 && chars > limit) {

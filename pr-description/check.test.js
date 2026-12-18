@@ -47,7 +47,7 @@ test('countedText: handles a missing body', () => {
 })
 
 function pr (fields) {
-  return { number: 1, title: 'feat: a thing', head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
 const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
@@ -122,6 +122,12 @@ test('check: passes a Conventional Commit title of each type, with or without sc
   for (const title of ['feat(scope): a thing', 'feat!: a thing', 'feat(scope)!: a thing']) {
     assert.deepEqual((await run('x', { requireLinearIssue: false, title })).failed, [], title)
   }
+})
+
+test('check: checks only the title of a bot PR', async () => {
+  const bot = { type: 'Bot' }
+  assert.deepEqual((await run('x'.repeat(11), { user: bot, title: 'build(deps): bump x' })).failed, [])
+  assert.match((await run('x', { user: bot, title: 'Bump x from 1.2 to 1.3' })).failed[0], /title isn't a Conventional Commit/)
 })
 
 test('check: only suggests the permission when access is denied', async () => {
