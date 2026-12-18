@@ -60,7 +60,7 @@ jobs:
 
       - name: Check Go Modules Are Tidy
         run: |
-          go mod tidy -diff || { echo "go.mod or go.sum is not tidy, or tidy failed above; run go mod tidy"; exit 1; }
+          go mod tidy -diff || { echo "fix: go mod tidy (or see the tidy error above)"; exit 1; }
 
       - name: Run Linters
         env:
