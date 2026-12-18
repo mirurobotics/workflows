@@ -48,8 +48,8 @@ A PR cannot merge until you approve its latest commit.
    in one push.
    If ./ai-review-history/delta.diff exists, post nits, medium
    design findings included, only on lines that both it and
-   pr.diff change; blocking findings may be anywhere in the PR. A review-question finding names its
-   question.
+   pr.diff change; blocking findings may be anywhere in the PR.
+   A review-question finding names its question.
 5. Set verdict to "request_changes" if any finding you keep is
    blocking under the severity rule in
    ./ai-review-context/reviewer.md. Re-check every blocking
