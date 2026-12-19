@@ -35,5 +35,8 @@ jobs:
       - name: Test the notify-deploys action
         run: node --test notify-deploys/*.test.js
 
+      - name: Test the PR wake-up script
+        run: node --test pr-wakeup/*.test.js
+
   surface-lint:
     uses: ./.github/workflows/surface-lint.yml

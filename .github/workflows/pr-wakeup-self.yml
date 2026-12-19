@@ -1,0 +1,14 @@
+name: PR Wake-up
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-wakeup:
+    uses: ./.github/workflows/pr-wakeup.yml

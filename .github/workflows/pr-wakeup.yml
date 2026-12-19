@@ -1,0 +1,53 @@
+name: PR Wake-up
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: "Runner label"
+        type: string
+        default: "ubuntu-latest"
+      branch-prefix:
+        description: "Only PRs whose head branch starts with this are woken"
+        type: string
+        default: "claude/"
+      wake-when-behind:
+        description: "Also wake PRs that are behind their base, not only conflicting ones"
+        type: boolean
+        default: false
+      dry-run:
+        description: "Report which PRs would be woken without commenting"
+        type: boolean
+        default: false
+
+jobs:
+  pr-wakeup:
+    timeout-minutes: 10
+    name: pr-wakeup
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: pr-wakeup-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout Wake-up Script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: pr-wakeup-src
+          sparse-checkout: pr-wakeup
+          persist-credentials: false
+
+      - name: Wake PRs
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+          WAKE_WHEN_BEHIND: ${{ inputs.wake-when-behind }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        with:
+          script: |
+            const lib = `${process.env.GITHUB_WORKSPACE}/pr-wakeup-src/pr-wakeup`
+            await require(`${lib}/wake.js`).wake({ github, context, core, prefix: process.env.BRANCH_PREFIX, wakeWhenBehind: process.env.WAKE_WHEN_BEHIND === 'true', dryRun: process.env.DRY_RUN === 'true' })
