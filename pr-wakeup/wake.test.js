@@ -124,3 +124,12 @@ test('wake: dry run reports without commenting', async () => {
   assert.equal(out.created.length, 0)
   assert.deepEqual(out.rows, [['#1', 'conflict', 'would wake (dry run)']])
 })
+
+test('wake: waits once for every pending PR together, not once per PR', async () => {
+  const prs = [1, 2, 3].map((number) => pr({ number, mergeable: null, mergeable_state: 'unknown' }))
+  const conflicting = (number) => pr({ number, mergeable: false, mergeable_state: 'dirty' })
+  const gets = Object.fromEntries([1, 2, 3].map((number) => [number, [prs[number - 1], conflicting(number)]]))
+  const out = await run({ prs, gets })
+  assert.deepEqual(out.slept, [5000])
+  assert.deepEqual(out.created.map((c) => c.issue_number), [1, 2, 3])
+})

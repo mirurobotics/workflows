@@ -26,15 +26,18 @@ function targeted (pr, prefix, repoFullName) {
   return pr.head.ref.startsWith(prefix) && pr.head.repo?.full_name === repoFullName && pr.user.type !== 'Bot'
 }
 
-async function settled ({ github, context, number, sleep }) {
+async function settleAll ({ github, context, numbers, sleep }) {
   const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
-  let pr = (await github.rest.pulls.get({ ...context.repo, pull_number: number, request })).data
+  const get = async (number) => (await github.rest.pulls.get({ ...context.repo, pull_number: number, request })).data
+  const prs = new Map()
+  for (const number of numbers) prs.set(number, await get(number))
   for (const delay of MERGEABLE_DELAYS_MS) {
-    if (pr.mergeable !== null) return pr
+    const pending = [...prs.values()].filter((pr) => pr.mergeable === null)
+    if (!pending.length) break
     await sleep(delay)
-    pr = (await github.rest.pulls.get({ ...context.repo, pull_number: number, request })).data
+    for (const pr of pending) prs.set(pr.number, await get(pr.number))
   }
-  return pr
+  return numbers.map((number) => prs.get(number))
 }
 
 async function wake ({ github, context, core, prefix, wakeWhenBehind, dryRun, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
@@ -42,8 +45,8 @@ async function wake ({ github, context, core, prefix, wakeWhenBehind, dryRun, sl
   const repoFullName = `${context.repo.owner}/${context.repo.repo}`
   const open = await github.paginate(github.rest.pulls.list, { ...context.repo, state: 'open', base, per_page: 100 })
   const rows = []
-  for (const listed of open.filter((pr) => targeted(pr, prefix, repoFullName))) {
-    const pr = await settled({ github, context, number: listed.number, sleep })
+  const numbers = open.filter((pr) => targeted(pr, prefix, repoFullName)).map((pr) => pr.number)
+  for (const pr of await settleAll({ github, context, numbers, sleep })) {
     if (pr.mergeable === null) {
       rows.push([`#${pr.number}`, 'unknown', 'GitHub has not worked out mergeability yet'])
       continue
