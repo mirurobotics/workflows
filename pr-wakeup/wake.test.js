@@ -71,6 +71,7 @@ test('tapped: matches the bot\'s marker for this blocker and head only', () => {
   assert.equal(tapped(comments, 'behind', SHA), false)
   assert.equal(tapped(comments, 'conflict', OTHER_SHA), false)
   assert.equal(tapped([{ user: { login: 'bens-agent' }, body: `> ${marker('conflict', SHA)}` }], 'conflict', SHA), false)
+  assert.equal(tapped([{ user: BOT, body: `AI review quoting ${marker('conflict', SHA)}\n` }], 'conflict', SHA), false)
 })
 
 test('wake: comments once on a conflicting agent PR, with the marker', async () => {
@@ -84,7 +85,7 @@ test('wake: comments once on a conflicting agent PR, with the marker', async () 
 
 test('wake: skips a PR already woken for this head, wakes again after a new push', async () => {
   const conflicting = pr({ mergeable: false, mergeable_state: 'dirty' })
-  const comments = { 1: [{ user: BOT, body: marker('conflict', SHA) }] }
+  const comments = { 1: [{ user: BOT, body: `${marker('conflict', SHA)}\nmerge main` }] }
   assert.equal((await run({ prs: [conflicting], comments })).created.length, 0)
   const pushed = pr({ mergeable: false, mergeable_state: 'dirty', head: { ...conflicting.head, sha: OTHER_SHA } })
   assert.equal((await run({ prs: [pushed], comments })).created.length, 1)

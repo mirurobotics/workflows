@@ -1,4 +1,3 @@
-const MARKER = /<!--\s*pr-wakeup: (\w+) ([0-9a-f]{40})\s*-->/g
 const API_TIMEOUT_MS = 30000
 const TAPPER = 'github-actions[bot]'
 const MERGEABLE_DELAYS_MS = [5000, 10000, 15000, 20000, 25000, 30000]
@@ -13,7 +12,7 @@ function marker (blocker, sha) {
 }
 
 function tapped (comments, blocker, sha) {
-  return comments.some((comment) => comment.user?.login === TAPPER && [...(comment.body || '').matchAll(MARKER)].some(([, b, s]) => b === blocker && s === sha))
+  return comments.some((comment) => comment.user?.login === TAPPER && (comment.body || '').startsWith(`${marker(blocker, sha)}\n`))
 }
 
 function blockerOf (pr, wakeWhenBehind) {
