@@ -47,7 +47,7 @@ test('countedText: handles a missing body', () => {
 })
 
 function pr (fields) {
-  return { number: 1, title: 'feat: a thing', head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
 const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
@@ -82,7 +82,7 @@ function run (body, { fetchFails = false, status = 404, labels = [], limit = 10,
       }
     }
   }
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, body: fetchFails ? body : 'stale' }) } }
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, ...(fetchFails ? { body } : { body: 'stale', title: 'stale' }) }) } }
   return check({ github, context, core, limit, requireLinearIssue }).then(() => out)
 }
 
@@ -103,8 +103,31 @@ test('check: falls back to the event body and says to push', async () => {
 })
 
 test('check: skips Mikado reference PRs', async () => {
-  const out = await run('<!-- a -->\n> **Reference PR — do not merge.**\n' + 'x'.repeat(50))
+  const out = await run('<!-- a -->\n> **Reference PR — do not merge.**\n' + 'x'.repeat(50), { title: 'a thing' })
   assert.deepEqual(out.failed, [])
+})
+
+test('check: fails a title that is not a Conventional Commit', async () => {
+  const out = await run('x', { requireLinearIssue: false, title: 'a thing' })
+  assert.match(out.failed[0], /title isn't a Conventional Commit.*re-run this job/)
+  for (const title of ['quality: a thing', 'design: a thing', 'release: a thing', 'revert: a thing', 'feature: a thing', 'feat:a thing', 'feat: ', 'feat(): a thing', 'feat(a b): a thing']) {
+    assert.equal((await run('x', { requireLinearIssue: false, title })).failed.length, 1, title)
+  }
+})
+
+test('check: passes a Conventional Commit title of each type, with or without scope and !', async () => {
+  for (const type of ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore']) {
+    assert.deepEqual((await run('x', { requireLinearIssue: false, title: `${type}: a thing` })).failed, [], type)
+  }
+  for (const title of ['feat(scope): a thing', 'feat!: a thing', 'feat(scope)!: a thing']) {
+    assert.deepEqual((await run('x', { requireLinearIssue: false, title })).failed, [], title)
+  }
+})
+
+test('check: checks only the title of a bot PR', async () => {
+  const bot = { type: 'Bot' }
+  assert.deepEqual((await run('x'.repeat(11), { user: bot, title: 'build(deps): bump x' })).failed, [])
+  assert.match((await run('x', { user: bot, title: 'Bump x from 1.2 to 1.3' })).failed[0], /title isn't a Conventional Commit/)
 })
 
 test('check: only suggests the permission when access is denied', async () => {
