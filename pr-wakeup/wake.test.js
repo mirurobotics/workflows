@@ -17,7 +17,7 @@ function pr (fields) {
 }
 
 function run ({ prs, comments = {}, gets = {}, wakeWhenBehind = false, dryRun = false }) {
-  const out = { created: [], info: [], listedBase: null, slept: [] }
+  const out = { created: [], failed: [], info: [], listedBase: null, slept: [] }
   const calls = {}
   const github = {
     rest: {
@@ -43,7 +43,7 @@ function run ({ prs, comments = {}, gets = {}, wakeWhenBehind = false, dryRun = 
     }
   }
   const context = { ref: 'refs/heads/main', repo: { owner: 'o', repo: 'r' } }
-  const core = { info: (m) => out.info.push(m) }
+  const core = { info: (m) => out.info.push(m), setFailed: (m) => out.failed.push(m) }
   const sleep = async (ms) => out.slept.push(ms)
   return wake({ github, context, core, prefix: 'claude/', wakeWhenBehind, dryRun, sleep }).then((rows) => ({ ...out, rows }))
 }
@@ -63,11 +63,14 @@ test('targeted: agent branches in this repo, not forks or bots', () => {
   assert.equal(targeted(pr({ user: { type: 'Bot' } }), 'claude/', 'o/r'), false)
 })
 
-test('tapped: matches the marker for this blocker and head only', () => {
-  const comments = [{ body: `${marker('conflict', SHA)}\nmerge main` }, { body: null }]
+const BOT = { login: 'github-actions[bot]' }
+
+test('tapped: matches the bot\'s marker for this blocker and head only', () => {
+  const comments = [{ user: BOT, body: `${marker('conflict', SHA)}\nmerge main` }, { user: BOT, body: null }]
   assert.equal(tapped(comments, 'conflict', SHA), true)
   assert.equal(tapped(comments, 'behind', SHA), false)
   assert.equal(tapped(comments, 'conflict', OTHER_SHA), false)
+  assert.equal(tapped([{ user: { login: 'bens-agent' }, body: `> ${marker('conflict', SHA)}` }], 'conflict', SHA), false)
 })
 
 test('wake: comments once on a conflicting agent PR, with the marker', async () => {
@@ -81,7 +84,7 @@ test('wake: comments once on a conflicting agent PR, with the marker', async () 
 
 test('wake: skips a PR already woken for this head, wakes again after a new push', async () => {
   const conflicting = pr({ mergeable: false, mergeable_state: 'dirty' })
-  const comments = { 1: [{ body: marker('conflict', SHA) }] }
+  const comments = { 1: [{ user: BOT, body: marker('conflict', SHA) }] }
   assert.equal((await run({ prs: [conflicting], comments })).created.length, 0)
   const pushed = pr({ mergeable: false, mergeable_state: 'dirty', head: { ...conflicting.head, sha: OTHER_SHA } })
   assert.equal((await run({ prs: [pushed], comments })).created.length, 1)
@@ -112,6 +115,8 @@ test('wake: waits for GitHub to work out mergeability, then gives up quietly', a
   const never = await run({ prs: [pending] })
   assert.equal(never.created.length, 0)
   assert.deepEqual(never.rows, [['#1', 'unknown', 'GitHub has not worked out mergeability yet']])
+  assert.match(never.failed[0], /mergeability for #1 in time/)
+  assert.deepEqual(settles.failed, [])
 })
 
 test('wake: dry run reports without commenting', async () => {

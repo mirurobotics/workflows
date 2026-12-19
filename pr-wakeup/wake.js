@@ -1,5 +1,6 @@
 const MARKER = /<!--\s*pr-wakeup: (\w+) ([0-9a-f]{40})\s*-->/g
 const API_TIMEOUT_MS = 30000
+const TAPPER = 'github-actions[bot]'
 const MERGEABLE_DELAYS_MS = [5000, 10000, 15000, 20000, 25000, 30000]
 
 const MESSAGES = {
@@ -12,7 +13,7 @@ function marker (blocker, sha) {
 }
 
 function tapped (comments, blocker, sha) {
-  return comments.some((comment) => [...(comment.body || '').matchAll(MARKER)].some(([, b, s]) => b === blocker && s === sha))
+  return comments.some((comment) => comment.user?.login === TAPPER && [...(comment.body || '').matchAll(MARKER)].some(([, b, s]) => b === blocker && s === sha))
 }
 
 function blockerOf (pr, wakeWhenBehind) {
@@ -62,10 +63,12 @@ async function wake ({ github, context, core, prefix, wakeWhenBehind, dryRun, sl
     await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body: `${marker(blocker, sha)}\n${MESSAGES[blocker](base)}` })
     rows.push([`#${pr.number}`, blocker, 'woken'])
   }
+  const unknown = rows.filter(([, blocker]) => blocker === 'unknown').map(([number]) => number)
   core.info(rows.length ? rows.map((row) => row.join(' ')).join('\n') : `No open ${prefix}* PR against ${base} needs waking.`)
   if (core.summary) {
     await core.summary.addHeading('PR wake-up', 3).addTable([[{ data: 'PR', header: true }, { data: 'Blocker', header: true }, { data: 'Result', header: true }], ...rows]).write()
   }
+  if (unknown.length) core.setFailed(`GitHub hadn't worked out mergeability for ${unknown.join(', ')} in time. Re-run this job to check them again.`)
   return rows
 }
 
