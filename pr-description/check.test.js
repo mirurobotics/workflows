@@ -180,6 +180,7 @@ test('check: fails a Claude project PR with no task label', async () => {
   const out = await run(ATTRIBUTION, NO_OTHER_CHECKS)
   assert.match(out.failed[0], /no task label.*`task: PR Board`.*re-run this job/)
   assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, labels: [{ name: 'task:' }, { name: 'task:PR Board' }] })).failed.length, 1)
+  assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, user: { type: 'Bot' } })).failed.length, 1)
 })
 
 test('check: passes a Claude project PR with a task label from the live PR', async () => {
