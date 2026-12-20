@@ -24,10 +24,13 @@ async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) 
     gitCalls.push(args)
     if (gitFails) throw new Error('git failed')
     if (args[1] === '--is-ancestor') {
-      if (notAncestor || args[2] !== REVIEWED || args[3] !== HEAD) throw new Error('git merge-base failed')
+      if (notAncestor || !(args[2] === args[3] || (args[2] === REVIEWED && args[3] === HEAD))) throw new Error('git merge-base failed')
       return ''
     }
-    if (args[0] === 'merge-base') return (args[2] === REVIEWED ? OLD_BASE : NEW_BASE) + '\n'
+    if (args[0] === 'merge-base') {
+      if (args[1] !== BASE) throw new Error('git merge-base: wrong base')
+      return (args[2] === REVIEWED ? OLD_BASE : NEW_BASE) + '\n'
+    }
     const head = args[args.length - 1]
     return changes[head] ?? ':100644 100644 1 2 M\0a\0'
   }

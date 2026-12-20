@@ -162,6 +162,7 @@ jobs:
     needs: carry
     if: >-
       !cancelled()
+      && needs.carry.result != 'cancelled'
       && contains(fromJSON('["opened","synchronize","reopened","ready_for_review","converted_to_draft"]'), github.event.action)
       && needs.carry.outputs.carried != 'true'
     timeout-minutes: 90
