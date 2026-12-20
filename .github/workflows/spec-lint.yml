@@ -50,8 +50,11 @@ jobs:
       - name: Lint with spectools
         run: spectools lint
 
-      # Lints the apis that .redocly.yaml lists. Runs even when spectools
+      # Lints the same specs with Redocly. Runs even when spectools
       # fails, so one push shows both linters' findings.
       - name: Lint with Redocly
         if: ${{ !cancelled() && steps.install-redocly.outcome == 'success' }}
-        run: npx --no-install @redocly/cli lint --config .redocly.yaml
+        run: |
+          listed=$(spectools specs)
+          mapfile -t specs <<<"$listed"
+          npx --no-install @redocly/cli lint "${specs[@]}" --config .redocly.yaml
