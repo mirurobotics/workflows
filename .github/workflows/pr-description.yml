@@ -2,7 +2,7 @@ name: PR Description
 
 # Callers run this from a pull_request trigger that includes `edited`,
 # `labeled` and `unlabeled`, so editing a description or adding the
-# `no-linear-issue` label re-runs the check. Keep it out of the main CI
+# `no-linear-issue` or a `task:` label re-runs the check. Keep it out of the main CI
 # workflow so an edit doesn't re-run lint and tests. pr-description-self.yml
 # is this repo's own caller and the one to copy.
 on:
@@ -18,6 +18,10 @@ on:
         default: 1000
       require-linear-issue:
         description: "Fail a PR whose description links no Linear issue"
+        type: boolean
+        default: true
+      require-task-label:
+        description: "Fail a PR opened from a Claude project that has no task label"
         type: boolean
         default: true
 
@@ -48,7 +52,8 @@ jobs:
         env:
           MAX_CHARS: ${{ inputs.max-chars }}
           REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
+          REQUIRE_TASK_LABEL: ${{ inputs.require-task-label }}
         with:
           script: |
             const lib = `${process.env.GITHUB_WORKSPACE}/pr-description-src/pr-description`
-            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true' })
+            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
