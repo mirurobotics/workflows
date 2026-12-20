@@ -16,6 +16,10 @@ on:
         description: "Max characters in a PR description (0 disables)"
         type: number
         default: 1000
+      max-lines:
+        description: "Max changed lines in a PR, not counting generated files (0 disables)"
+        type: number
+        default: 500
       require-linear-issue:
         description: "Fail a PR whose description links no Linear issue"
         type: boolean
@@ -26,7 +30,7 @@ on:
         default: true
 
 jobs:
-  # Callers should grant `pull-requests: read` so the check reads the live description.
+  # Callers should grant `contents: read` and `pull-requests: read`, so the check diffs the PR and reads the live description.
   pr-metadata:
     timeout-minutes: 5
     name: pr-metadata
@@ -44,16 +48,29 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: pr-metadata-src
-          sparse-checkout: pr-metadata
+          sparse-checkout: |
+            pr-metadata
+            ai-review/lib
+          persist-credentials: false
+
+      - name: Checkout PR
+        if: inputs.max-lines > 0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Check PR Metadata
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           MAX_CHARS: ${{ inputs.max-chars }}
+          MAX_LINES: ${{ inputs.max-lines }}
           REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
           REQUIRE_TASK_LABEL: ${{ inputs.require-task-label }}
         with:
           script: |
-            const lib = `${process.env.GITHUB_WORKSPACE}/pr-metadata-src/pr-metadata`
-            await require(`${lib}/check.js`).check({ github, context, core, limit: Number(process.env.MAX_CHARS), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
+            const src = `${process.env.GITHUB_WORKSPACE}/pr-metadata-src`
+            const { gitClient } = require(`${src}/ai-review/lib/diff.js`)
+            const git = gitClient({ exec, cwd: `${process.env.GITHUB_WORKSPACE}/pr` })
+            await require(`${src}/pr-metadata/check.js`).check({ github, context, core, git, maxChars: Number(process.env.MAX_CHARS), maxLines: Number(process.env.MAX_LINES), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
