@@ -78,7 +78,8 @@ test('changedLines: leaves out added, changed and deleted files with a Go genera
   fs.rmSync(path.join(r.dir, 'mock_old.go'))
   r.write({
     'mock_changed.go': GO_HEADER + lines(60),
-    'licensed.pb.go': '// Copyright 2026 Example\n\n' + GO_HEADER + '\npackage api\n' + lines(30)
+    'licensed.pb.go': '// Copyright 2026 Example\n\n' + GO_HEADER + '\npackage api\n' + lines(30),
+    'boxed.go': '/*\n * Copyright 2026 Example\n */\n\n' + GO_HEADER + 'package api\n' + lines(30)
   })
   r.commit('pr')
   r.merge()
@@ -109,4 +110,27 @@ test('changedLines: is 0 when the PR changes no lines', async () => {
   r.commit('pr')
   r.merge()
   assert.equal(await changedLines(r.git), 0)
+})
+
+test('changedLines: counts a submodule bump without reading it as a file', async () => {
+  const r = repo()
+  r.run('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},sub`)
+  r.run('commit', '-qm', 'base')
+  r.run('checkout', '-q', '-b', 'pr')
+  r.run('update-index', '--cacheinfo', `160000,${'2'.repeat(40)},sub`)
+  r.run('commit', '-qm', 'pr')
+  r.merge()
+  assert.equal(await changedLines(r.git), 2)
+})
+
+test('changedLines: checks the attributes of more files than one git call takes', async () => {
+  const r = repo()
+  r.write({ 'README.md': 'x\n' })
+  r.commit('base')
+  r.run('checkout', '-q', '-b', 'pr')
+  const generated = Object.fromEntries(Array.from({ length: 2500 }, (_, i) => [`gen/${i}.txt`, 'x\n']))
+  r.write({ '.gitattributes': 'gen/** linguist-generated\n', ...generated, 'gen.txt': 'x\n' })
+  r.commit('pr')
+  r.merge()
+  assert.equal(await changedLines(r.git), 2)
 })
