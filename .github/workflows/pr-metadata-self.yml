@@ -1,4 +1,4 @@
-name: PR Description
+name: PR Metadata
 
 on:
   pull_request:
@@ -12,5 +12,5 @@ permissions:
   pull-requests: read
 
 jobs:
-  pr-description:
-    uses: ./.github/workflows/pr-description.yml
+  pr-metadata:
+    uses: ./.github/workflows/pr-metadata.yml

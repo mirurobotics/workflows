@@ -23,8 +23,8 @@ jobs:
       - name: Test the AI review scripts
         run: node --test ai-review/lib/*.test.js
 
-      - name: Test the PR description check
-        run: node --test pr-description/*.test.js
+      - name: Test the PR metadata check
+        run: node --test pr-metadata/*.test.js
 
       - name: Test the release summary script
         run: node --test release-summary/*.test.js
