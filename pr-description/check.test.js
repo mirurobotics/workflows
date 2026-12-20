@@ -46,8 +46,21 @@ test('countedText: handles a missing body', () => {
   assert.equal(countedText(null), '')
 })
 
-function run (body, { fetchFails = false, status = 404 } = {}) {
-  const out = { info: [], warning: [], failed: [] }
+function pr (fields) {
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+}
+
+const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
+const LINK = `Closes [ENG-1](${ISSUE_URL})`
+
+function rendered (href, text) {
+  return `<p>Closes <a href="${href}" rel="nofollow">${text}</a></p>`
+}
+
+const LINK_HTML = rendered(ISSUE_URL, 'ENG-1')
+
+function run (body, { fetchFails = false, status = 404, labels = [], limit = 10, requireLinearIssue = true, requireTaskLabel = true, html, ...fields } = {}) {
+  const out = { info: [], warning: [], failed: [], rendered: [] }
   const core = {
     info: (m) => out.info.push(m),
     warning: (m) => out.warning.push(m),
@@ -58,23 +71,29 @@ function run (body, { fetchFails = false, status = 404 } = {}) {
       pulls: {
         get: async () => {
           if (fetchFails) throw Object.assign(new Error('failed'), { status })
-          return { data: { body } }
+          return { data: pr({ ...fields, labels, body }) }
+        }
+      },
+      markdown: {
+        render: async ({ text }) => {
+          out.rendered.push(text)
+          return { data: html ?? `<p>${text}</p>` }
         }
       }
     }
   }
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 1, body: fetchFails ? body : 'stale' } } }
-  return check({ github, context, core, limit: 10 }).then(() => out)
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, ...(fetchFails ? { body } : { body: 'stale', title: 'stale' }) }) } }
+  return check({ github, context, core, limit, requireLinearIssue, requireTaskLabel }).then(() => out)
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {
-  assert.deepEqual((await run('x'.repeat(10))).failed, [])
+  assert.deepEqual((await run('x'.repeat(10), { requireLinearIssue: false })).failed, [])
   const out = await run('x'.repeat(11))
   assert.match(out.failed[0], /11 characters.*limit is 10.*re-run this job/)
 })
 
 test('check: counts characters, not UTF-16 units', async () => {
-  assert.deepEqual((await run('🤖'.repeat(10))).failed, [])
+  assert.deepEqual((await run('🤖'.repeat(10), { requireLinearIssue: false })).failed, [])
 })
 
 test('check: falls back to the event body and says to push', async () => {
@@ -84,11 +103,92 @@ test('check: falls back to the event body and says to push', async () => {
 })
 
 test('check: skips Mikado reference PRs', async () => {
-  const out = await run('<!-- a -->\n> **Reference PR — do not merge.**\n' + 'x'.repeat(50))
+  const out = await run('<!-- a -->\n> **Reference PR — do not merge.**\n' + 'x'.repeat(50), { title: 'a thing' })
   assert.deepEqual(out.failed, [])
+})
+
+test('check: fails a title that is not a Conventional Commit', async () => {
+  const out = await run('x', { requireLinearIssue: false, title: 'a thing' })
+  assert.match(out.failed[0], /title isn't a Conventional Commit.*re-run this job/)
+  for (const title of ['quality: a thing', 'design: a thing', 'release: a thing', 'revert: a thing', 'feature: a thing', 'feat:a thing', 'feat: ', 'feat(): a thing', 'feat(a b): a thing']) {
+    assert.equal((await run('x', { requireLinearIssue: false, title })).failed.length, 1, title)
+  }
+})
+
+test('check: passes a Conventional Commit title of each type, with or without scope and !', async () => {
+  for (const type of ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore']) {
+    assert.deepEqual((await run('x', { requireLinearIssue: false, title: `${type}: a thing` })).failed, [], type)
+  }
+  for (const title of ['feat(scope): a thing', 'feat!: a thing', 'feat(scope)!: a thing']) {
+    assert.deepEqual((await run('x', { requireLinearIssue: false, title })).failed, [], title)
+  }
+})
+
+test('check: checks only the title of a bot PR', async () => {
+  const bot = { type: 'Bot' }
+  assert.deepEqual((await run('x'.repeat(11), { user: bot, title: 'build(deps): bump x' })).failed, [])
+  assert.match((await run('x', { user: bot, title: 'Bump x from 1.2 to 1.3' })).failed[0], /title isn't a Conventional Commit/)
 })
 
 test('check: only suggests the permission when access is denied', async () => {
   const out = await run('x', { fetchFails: true, status: 502 })
   assert.doesNotMatch(out.warning[0], /Grant/)
+})
+
+test('check: fails a PR with no Linear issue and names the label', async () => {
+  const out = await run('x')
+  assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
+})
+
+test('check: passes a rendered link to the Linear issue, with or without a slug', async () => {
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/a-thing`, 'ENG-1') })).failed, [])
+})
+
+test('check: fails a bare issue ID in the description, title or branch', async () => {
+  assert.equal((await run('Part of ENG-1', { limit: 0 })).failed.length, 1)
+  assert.equal((await run('x', { limit: 0, title: 'feat: a thing (ENG-1)' })).failed.length, 1)
+  assert.equal((await run('x', { limit: 0, head: { ref: 'ben/eng-1-a-thing' } })).failed.length, 1)
+})
+
+test('check: fails a rendered link that is not to the issue it names in the mirurobotics workspace', async () => {
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/mirurobotics/issue/ENG-12', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered('https://linear.app/other/issue/ENG-1', 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(`${ISSUE_URL}/`, 'ENG-1') })).failed.length, 1)
+  assert.equal((await run(LINK, { limit: 0, html: rendered(ISSUE_URL, ISSUE_URL) })).failed.length, 1)
+})
+
+test('check: renders the counted description', async () => {
+  assert.deepEqual((await run(`<!-- x -->\n${LINK}`, { limit: 0, html: LINK_HTML })).rendered, [LINK])
+})
+
+test('check: each check turns off on its own', async () => {
+  const out = await run('x', { requireLinearIssue: false })
+  assert.deepEqual(out.failed, [])
+  assert.deepEqual(out.rendered, [])
+  assert.deepEqual((await run(LINK, { limit: 0, html: LINK_HTML })).failed, [])
+})
+
+test('check: reads the label from the live PR, not the event', async () => {
+  assert.deepEqual((await run('x', { labels: [{ name: 'no-linear-issue' }] })).failed, [])
+})
+
+const ATTRIBUTION = '<!-- claude-projects-attribution: {"github_login":"x"} -->\n'
+const NO_OTHER_CHECKS = { limit: 0, requireLinearIssue: false }
+
+test('check: fails a Claude project PR with no task label', async () => {
+  const out = await run(ATTRIBUTION, NO_OTHER_CHECKS)
+  assert.match(out.failed[0], /no task label.*`task: PR Board`.*re-run this job/)
+  assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, labels: [{ name: 'task:' }, { name: 'task:PR Board' }] })).failed.length, 1)
+  assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, user: { type: 'Bot' } })).failed.length, 1)
+})
+
+test('check: passes a Claude project PR with a task label from the live PR', async () => {
+  assert.deepEqual((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, labels: [{ name: 'stale' }, { name: 'task: PR Board' }] })).failed, [])
+})
+
+test('check: needs no task label on a PR not opened from a Claude project, or when turned off', async () => {
+  assert.deepEqual((await run('x', NO_OTHER_CHECKS)).failed, [])
+  assert.deepEqual((await run('The marker is `' + ATTRIBUTION.trim() + '`', NO_OTHER_CHECKS)).failed, [])
+  assert.deepEqual((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, requireTaskLabel: false })).failed, [])
 })

@@ -3,7 +3,7 @@ name: PR Description
 on:
   pull_request:
     branches: [main]
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
   # Lets the check be required: the job skips (passes) in the merge queue.
   merge_group:
 
