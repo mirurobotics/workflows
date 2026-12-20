@@ -18,7 +18,7 @@ function countedText (body) {
   return text.split('\n').filter((line) => !BOILERPLATE.test(line.trim())).join('\n').trim()
 }
 
-async function check ({ github, context, core, git, limit, maxLines, requireLinearIssue, requireTaskLabel }) {
+async function check ({ github, context, core, git, maxChars, maxLines, requireLinearIssue, requireTaskLabel }) {
   let pr = context.payload.pull_request
   let live = true
   try {
@@ -35,7 +35,7 @@ async function check ({ github, context, core, git, limit, maxLines, requireLine
   checkTitle({ core, pr, recheck })
   if (requireTaskLabel) checkTaskLabel({ core, pr, recheck })
   if (pr.user.type === 'Bot') return
-  await checkDescription({ github, core, pr, text, recheck, limit, requireLinearIssue })
+  await checkDescription({ github, core, pr, text, recheck, maxChars, requireLinearIssue })
   if (maxLines > 0) await checkSize({ core, git, maxLines })
 }
 
@@ -48,11 +48,11 @@ function checkTaskLabel ({ core, pr, recheck }) {
   core.setFailed(`PR was opened from a Claude project but has no task label. Add a label named \`task: <Claude project name>\`, such as \`task: PR Board\`, then ${recheck}.`)
 }
 
-async function checkDescription ({ github, core, pr, text, recheck, limit, requireLinearIssue }) {
+async function checkDescription ({ github, core, pr, text, recheck, maxChars, requireLinearIssue }) {
   const chars = [...text].length
-  if (limit > 0) core.info(`PR description is ${chars} characters; the limit is ${limit}.`)
-  if (limit > 0 && chars > limit) {
-    core.setFailed(`PR description is ${chars} characters, not counting HTML comments, bot footers and attribution; the limit is ${limit}. Shorten it, then ${recheck}.`)
+  if (maxChars > 0) core.info(`PR description is ${chars} characters; the limit is ${maxChars}.`)
+  if (maxChars > 0 && chars > maxChars) {
+    core.setFailed(`PR description is ${chars} characters, not counting HTML comments, bot footers and attribution; the limit is ${maxChars}. Shorten it, then ${recheck}.`)
   }
   const optedOut = pr.labels.some((label) => label.name === NO_LINEAR_ISSUE_LABEL)
   if (requireLinearIssue && !optedOut) {

@@ -73,4 +73,4 @@ jobs:
             const src = `${process.env.GITHUB_WORKSPACE}/pr-metadata-src`
             const { gitClient } = require(`${src}/ai-review/lib/diff.js`)
             const git = gitClient({ exec, cwd: `${process.env.GITHUB_WORKSPACE}/pr` })
-            await require(`${src}/pr-metadata/check.js`).check({ github, context, core, git, limit: Number(process.env.MAX_CHARS), maxLines: Number(process.env.MAX_LINES), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
+            await require(`${src}/pr-metadata/check.js`).check({ github, context, core, git, maxChars: Number(process.env.MAX_CHARS), maxLines: Number(process.env.MAX_LINES), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
