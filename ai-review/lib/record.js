@@ -57,6 +57,11 @@ const pending = ({ github, context, env = process.env }) =>
 const queued = ({ github, context, env = process.env }) =>
   setStatus(github, context, env, 'success', 'Reviewed before it joined the merge queue')
 
+// The PR's own changes are the ones last approved; only the base
+// branch was merged in (carry.js).
+const carried = ({ github, context, env = process.env }) =>
+  setStatus(github, context, env, 'success', 'Approved by Claude; only the base branch was merged in since')
+
 async function recordDesign ({ github, context, env }) {
   const { summary } = parseResult(env.RESULT)
   if (!summary) throw new Error('Design review produced no summary')
@@ -92,4 +97,4 @@ async function record ({ github, context, core, env = process.env }) {
   }
 }
 
-module.exports = { pending, queued, record, designBody, verdictBody, angleNames }
+module.exports = { pending, queued, carried, record, designBody, verdictBody, angleNames }
