@@ -23,14 +23,16 @@ test('carriedBody moves the note and marker to the new head', () => {
 
 // The reviewed head and the new head each meet the base at their own
 // merge base; changes maps a head to its raw diff.
-async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) }], state = 'success', notAncestor = false, changes = {}, gitFails = false, updateFails = false } = {}) {
+const ACTIONS = { login: 'github-actions[bot]' }
+
+async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) }], statuses = [{ context: 'other', state: 'failure', creator: ACTIONS }, { context: 'ai-review', state: 'success', creator: ACTIONS }], notAncestor = false, changes = {}, gitFails = false, updateFails = false } = {}) {
   const calls = []
   const gitCalls = []
   const git = async (args) => {
     gitCalls.push(args)
     if (gitFails) throw new Error('git failed')
     if (args[1] === '--is-ancestor') {
-      if (notAncestor) throw new Error('git merge-base failed')
+      if (notAncestor || args[2] !== REVIEWED || args[3] !== HEAD) throw new Error('git merge-base failed')
       return ''
     }
     if (args[0] === 'merge-base') return (args[2] === REVIEWED ? OLD_BASE : NEW_BASE) + '\n'
@@ -42,9 +44,9 @@ async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) 
     rest: {
       issues: { listComments: () => {}, updateComment: async (a) => { if (updateFails) throw new Error('update failed'); calls.push(['update', a]) } },
       repos: {
-        getCombinedStatusForRef: async (a) => {
+        listCommitStatusesForRef: async (a) => {
           calls.push(['statuses', a.ref])
-          return { data: { statuses: [{ context: 'other', state: 'success' }, { context: 'ai-review', state }] } }
+          return { data: statuses }
         },
         createCommitStatus: async (a) => calls.push(['status', a])
       }
@@ -63,11 +65,17 @@ test('an approved head with the same changes carries over', async () => {
   assert.equal(result, true)
   assert.deepEqual(warnings, [])
   assert.deepEqual(calls[0], ['statuses', REVIEWED])
-  assert.deepEqual(calls[1], ['update', { owner: 'o', repo: 'r', comment_id: 9, body: carriedBody(body(REVIEWED), HEAD) }])
-  assert.deepEqual(calls[2], ['status', { owner: 'o', repo: 'r', sha: HEAD, state: 'success', context: 'ai-review', description: 'Approved by Claude; only the base branch was merged in since', target_url: URL }])
+  assert.deepEqual(calls[2], ['update', { owner: 'o', repo: 'r', comment_id: 9, body: carriedBody(body(REVIEWED), HEAD) }])
+  assert.deepEqual(calls[1], ['status', { owner: 'o', repo: 'r', sha: HEAD, state: 'success', context: 'ai-review', description: 'Approved by Claude; only the base branch was merged in since', target_url: URL }])
 })
 
-test('the comparison counts every changed gitlink', async () => {
+test('a changed submodule commit alone is a change', async () => {
+  const gitlink = (sha) => `:160000 160000 ${'0'.repeat(40)} ${sha} M\0sub\0`
+  const { result } = await runCarry({ changes: { [REVIEWED]: gitlink('1'.repeat(40)), [HEAD]: gitlink('2'.repeat(40)) } })
+  assert.equal(result, false)
+})
+
+test('the comparison diffs from each head\'s merge base, submodules included', async () => {
   const { gitCalls } = await runCarry()
   const diffs = gitCalls.filter((args) => args[0] === 'diff')
   assert.deepEqual(diffs.map((args) => args.slice(-2)), [[OLD_BASE, REVIEWED], [NEW_BASE, HEAD]])
@@ -80,8 +88,10 @@ test('anything else reviews in full and posts nothing', async () => {
     { comments: [{ id: 9, user: { login: 'mallory' }, body: body(REVIEWED) }] },
     { comments: [{ id: 9, user: BOT, body: body(HEAD) }] },
     { notAncestor: true },
-    { state: 'failure' },
-    { state: 'pending' },
+    { statuses: [] },
+    { statuses: [{ context: 'ai-review', state: 'failure', creator: ACTIONS }, { context: 'ai-review', state: 'success', creator: ACTIONS }] },
+    { statuses: [{ context: 'ai-review', state: 'pending', creator: ACTIONS }] },
+    { statuses: [{ context: 'ai-review', state: 'success', creator: { login: 'mallory' } }] },
     { changes: { [HEAD]: ':100644 100644 1 3 M\0a\0' } },
     { gitFails: true }
   ]) {
@@ -94,6 +104,6 @@ test('anything else reviews in full and posts nothing', async () => {
 test('a failed summary edit warns and reviews in full', async () => {
   const { result, calls, warnings } = await runCarry({ updateFails: true })
   assert.equal(result, false)
-  assert.deepEqual(calls.filter(([n]) => n === 'status'), [])
+  assert.equal(calls.filter(([n]) => n === 'status').length, 1)
   assert.deepEqual(warnings, ['Reviewing in full: update failed'])
 })

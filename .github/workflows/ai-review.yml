@@ -112,11 +112,58 @@ env:
   AGENTS_REF: 8f2c8784e346c27f54cef508615f0507287db293
 
 jobs:
+  # A push to a ready PR that only merged the base branch in, onto an
+  # approved head with the same changes, keeps the approval, and the
+  # review job below is skipped (ai-review/lib/carry.js). Any error
+  # leaves carried unset, so the review runs.
+  carry:
+    if: github.event.action == 'synchronize' && !github.event.pull_request.draft
+    timeout-minutes: 10
+    runs-on: ${{ inputs.runs-on }}
+    concurrency:
+      group: ai-review-job-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    outputs:
+      carried: ${{ steps.carry.outputs.carried }}
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      AI_REVIEW_LIB: ${{ github.workspace }}/ai-review-src/ai-review/lib
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr-head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout AI review prompts and scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ai-review-src
+          sparse-checkout: ai-review
+          persist-credentials: false
+
+      - name: Carry over approval
+        id: carry
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const carried = await require(`${process.env.AI_REVIEW_LIB}/carry.js`).carry({ github, context, core, exec })
+            core.setOutput('carried', String(carried))
+
   # Every push, plus switches between draft and ready. Callers must
   # subscribe to only these and merge_group: any other event cancels a
-  # running review.
+  # running review. Runs when carry is skipped or fails too.
   review:
-    if: contains(fromJSON('["opened","synchronize","reopened","ready_for_review","converted_to_draft"]'), github.event.action)
+    needs: carry
+    if: >-
+      !cancelled()
+      && contains(fromJSON('["opened","synchronize","reopened","ready_for_review","converted_to_draft"]'), github.event.action)
+      && needs.carry.outputs.carried != 'true'
     timeout-minutes: 90
     runs-on: ${{ inputs.runs-on }}
     concurrency:
@@ -158,20 +205,8 @@ jobs:
           sparse-checkout: ai-review
           persist-credentials: false
 
-      # A push that only merged the base branch in, onto an approved head
-      # with the same changes, keeps the approval and skips the steps
-      # below (ai-review/lib/carry.js).
-      - name: Carry over approval
-        id: carry
-        if: env.PHASE == 'review' && github.event.action == 'synchronize'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const carried = await require(`${process.env.AI_REVIEW_LIB}/carry.js`).carry({ github, context, core, exec })
-            core.setOutput('carried', String(carried))
-
       - name: Set status pending
-        if: env.PHASE == 'review' && steps.carry.outputs.carried != 'true'
+        if: env.PHASE == 'review'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -180,7 +215,7 @@ jobs:
       # A missing or expired token fails the review, rather than quietly
       # reviewing without the skills.
       - name: Require AGENTS_READ_TOKEN
-        if: github.event.repository.private && steps.carry.outputs.carried != 'true'
+        if: github.event.repository.private
         env:
           TOKEN: ${{ secrets.AGENTS_READ_TOKEN }}
         run: |
@@ -190,7 +225,7 @@ jobs:
           fi
 
       - name: Checkout miru-internal rules and skills
-        if: github.event.repository.private && steps.carry.outputs.carried != 'true'
+        if: github.event.repository.private
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: mirurobotics/agents
@@ -205,7 +240,6 @@ jobs:
       # so Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
-        if: steps.carry.outputs.carried != 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -217,7 +251,6 @@ jobs:
       # status if the session hangs.
       - name: Claude
         id: claude
-        if: steps.carry.outputs.carried != 'true'
         timeout-minutes: 80
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         env:
@@ -244,7 +277,7 @@ jobs:
       # Edits the phase's summary comment and, for the required review,
       # sets the status (ai-review/lib/record.js).
       - name: Record
-        if: always() && steps.carry.outputs.carried != 'true'
+        if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           RESULT: ${{ steps.claude.outputs.structured_output }}

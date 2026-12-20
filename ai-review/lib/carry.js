@@ -27,9 +27,12 @@ function carriedBody (body, sha) {
   return `${kept}\n\nCarried over to \`${sha.slice(0, 7)}\`: only the base branch was merged in, so the PR's own changes are the ones reviewed above.\n${shaMarker(sha)}`
 }
 
+// The newest status in the review's context on sha is a success that
+// GitHub Actions set, so a status anyone else set is never carried.
 async function approved (github, context, sha, statusContext) {
-  const { data } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha, per_page: 100 })
-  return data.statuses.some((s) => s.context === statusContext && s.state === 'success')
+  const { data } = await github.rest.repos.listCommitStatusesForRef({ ...context.repo, ref: sha, per_page: 100 })
+  const newest = data.find((s) => s.context === statusContext)
+  return newest?.state === 'success' && newest.creator?.login === 'github-actions[bot]'
 }
 
 // True when the approval carried over to the head and the review can be
@@ -44,9 +47,11 @@ async function carry ({ github, context, core, exec, env = process.env, git }) {
     if (!(await approved(github, context, lastSha, env.STATUS_CONTEXT))) return false
     if (await ownChanges(git, pr.base.sha, lastSha) !== await ownChanges(git, pr.base.sha, env.SHA)) return false
 
+    // Status first: a summary pointing at a head without the status
+    // would make the fallback review an empty delta.
+    await carried({ github, context, env })
     const summary = comments.find((c) => String(c.id) === id)
     await github.rest.issues.updateComment({ ...context.repo, comment_id: Number(id), body: carriedBody(summary.body ?? '', env.SHA) })
-    await carried({ github, context, env })
     core.info(`Only the base branch was merged in since ${lastSha.slice(0, 7)}; its approval carries over`)
     return true
   } catch (err) {
