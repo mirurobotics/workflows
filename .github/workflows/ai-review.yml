@@ -132,6 +132,7 @@ jobs:
       AI_REVIEW_LIB: ${{ github.workspace }}/ai-review-src/ai-review/lib
     steps:
       - name: Checkout PR head
+        id: head
         timeout-minutes: 5
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,6 +143,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout AI review prompts and scripts
+        id: scripts
         timeout-minutes: 5
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,6 +156,7 @@ jobs:
 
       - name: Carry over approval
         id: carry
+        if: steps.head.outcome == 'success' && steps.scripts.outcome == 'success'
         timeout-minutes: 5
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
