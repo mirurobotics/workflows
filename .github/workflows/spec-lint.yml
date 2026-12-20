@@ -46,7 +46,7 @@ jobs:
         id: install-redocly
         run: npm ci
 
-      # Lints the Redocly apis, with the Stainless pairs spectools.yaml gives.
+      # Lints the specs that spectools.yaml lists, with their Stainless configs.
       - name: Lint with spectools
         run: spectools lint
 
