@@ -25,7 +25,9 @@ test('carriedBody moves the note and marker to the new head', () => {
 // merge base; changes maps a head to its raw diff.
 async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) }], state = 'success', notAncestor = false, changes = {}, gitFails = false, updateFails = false } = {}) {
   const calls = []
+  const gitCalls = []
   const git = async (args) => {
+    gitCalls.push(args)
     if (gitFails) throw new Error('git failed')
     if (args[1] === '--is-ancestor') {
       if (notAncestor) throw new Error('git merge-base failed')
@@ -53,7 +55,7 @@ async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) 
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 5, base: { sha: BASE } } } }
   const env = { SHA: HEAD, STATUS_CONTEXT: 'ai-review', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1' }
   const result = await carry({ github, context, core, env, git })
-  return { result, calls, warnings }
+  return { result, calls, warnings, gitCalls }
 }
 
 test('an approved head with the same changes carries over', async () => {
@@ -63,6 +65,13 @@ test('an approved head with the same changes carries over', async () => {
   assert.deepEqual(calls[0], ['statuses', REVIEWED])
   assert.deepEqual(calls[1], ['update', { owner: 'o', repo: 'r', comment_id: 9, body: carriedBody(body(REVIEWED), HEAD) }])
   assert.deepEqual(calls[2], ['status', { owner: 'o', repo: 'r', sha: HEAD, state: 'success', context: 'ai-review', description: 'Approved by Claude; only the base branch was merged in since', target_url: URL }])
+})
+
+test('the comparison counts every changed gitlink', async () => {
+  const { gitCalls } = await runCarry()
+  const diffs = gitCalls.filter((args) => args[0] === 'diff')
+  assert.deepEqual(diffs.map((args) => args.slice(-2)), [[OLD_BASE, REVIEWED], [NEW_BASE, HEAD]])
+  assert.ok(diffs.every((args) => args.includes('--ignore-submodules=none') && args.includes('--full-index')))
 })
 
 test('anything else reviews in full and posts nothing', async () => {

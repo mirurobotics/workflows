@@ -18,7 +18,7 @@ const MARKER = /\n*<!-- ai-review sha=[0-9a-f]{40} -->/g
 // base with the base branch. Equal exactly when the PR's changes are.
 async function ownChanges (git, base, head) {
   const from = await mergeBase(git, base, head)
-  return git(['diff', '--raw', '-z', '--full-index', '--no-renames', '--no-ext-diff', from, head])
+  return git(['diff', '--raw', '-z', '--full-index', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', from, head])
 }
 
 // The summary with its note and marker moved to the new head.
