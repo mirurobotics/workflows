@@ -188,5 +188,6 @@ test('check: passes a Claude project PR with a task label from the live PR', asy
 
 test('check: needs no task label on a PR not opened from a Claude project, or when turned off', async () => {
   assert.deepEqual((await run('x', NO_OTHER_CHECKS)).failed, [])
+  assert.deepEqual((await run('The marker is `' + ATTRIBUTION.trim() + '`', NO_OTHER_CHECKS)).failed, [])
   assert.deepEqual((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, requireTaskLabel: false })).failed, [])
 })
