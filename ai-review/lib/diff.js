@@ -59,6 +59,14 @@ async function changes (git, { from, to, attrs }) {
 
 const mergeBase = async (git, a, b) => (await git(['merge-base', a, b])).trim()
 
+// The merge base of a and b, which must be the only one: with two, a
+// head could pick the one that hides a change.
+async function onlyMergeBase (git, a, b) {
+  const bases = (await git(['merge-base', '--all', a, b])).trim().split('\n')
+  if (bases.length !== 1) throw new Error(`${b.slice(0, 7)} has ${bases.length} merge bases with ${a.slice(0, 7)}`)
+  return bases[0]
+}
+
 // False when a isn't an ancestor of b, or isn't in the clone.
 async function isAncestor (git, a, b) {
   try {
@@ -69,4 +77,4 @@ async function isAncestor (git, a, b) {
   }
 }
 
-module.exports = { gitClient, changes, mergeBase, isAncestor, parseNumstat, capFileDiffs }
+module.exports = { gitClient, changes, mergeBase, onlyMergeBase, isAncestor, parseNumstat, capFileDiffs }

@@ -4,7 +4,7 @@ const { execFileSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { changes, mergeBase, isAncestor, parseNumstat, capFileDiffs } = require('./diff.js')
+const { changes, mergeBase, onlyMergeBase, isAncestor, parseNumstat, capFileDiffs } = require('./diff.js')
 
 // A repo with a base commit and a head commit that touches every kind of
 // file change. Returns a git runner for it and both SHAs.
@@ -44,6 +44,7 @@ function repoWithChanges () {
 test('changes diffs every kind of file change with real headers', async () => {
   const { git, base, head } = await repoWithChanges()
   assert.equal(await mergeBase(git, base, head), base)
+  assert.equal(await onlyMergeBase(git, base, head), base)
   assert.equal(await isAncestor(git, base, head), true)
   assert.equal(await isAncestor(git, head, base), false)
   assert.equal(await isAncestor(git, 'f'.repeat(40), head), false)
@@ -89,4 +90,24 @@ test('capFileDiffs leaves small diffs and the empty diff alone', () => {
   const small = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n'
   assert.equal(capFileDiffs(small + small), small + small)
   assert.equal(capFileDiffs(''), '')
+})
+
+test('onlyMergeBase refuses a criss-cross merge', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'criss-'))
+  const run = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' })
+  run('init', '-q', '-b', 'a')
+  run('config', 'user.email', 't@example.com')
+  run('config', 'user.name', 'T')
+  run('commit', '-q', '--allow-empty', '-m', 'root')
+  run('branch', 'b')
+  run('commit', '-q', '--allow-empty', '-m', 'a1')
+  run('checkout', '-q', 'b')
+  run('commit', '-q', '--allow-empty', '-m', 'b1')
+  const b1 = run('rev-parse', 'HEAD').trim()
+  run('merge', '-q', '--no-ff', '-m', 'b2', 'a~0')
+  run('checkout', '-q', 'a')
+  run('merge', '-q', '--no-ff', '-m', 'a2', b1)
+  const a = run('rev-parse', 'a').trim()
+  const b = run('rev-parse', 'b').trim()
+  await assert.rejects(onlyMergeBase(async (args) => run(...args), a, b), /has 2 merge bases/)
 })

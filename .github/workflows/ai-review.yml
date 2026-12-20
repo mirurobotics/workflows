@@ -114,11 +114,12 @@ env:
 jobs:
   # A push to a ready PR that only merged the base branch in, onto an
   # approved head with the same changes, keeps the approval, and the
-  # review job below is skipped (ai-review/lib/carry.js). Any error
-  # leaves carried unset, so the review runs.
+  # review job below is skipped (ai-review/lib/carry.js). Any error or
+  # step timeout leaves carried unset and the job green, so the review
+  # runs; only a newer push cancels this job.
   carry:
     if: github.event.action == 'synchronize' && !github.event.pull_request.draft
-    timeout-minutes: 10
+    timeout-minutes: 20
     runs-on: ${{ inputs.runs-on }}
     concurrency:
       group: ai-review-job-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
@@ -131,6 +132,8 @@ jobs:
       AI_REVIEW_LIB: ${{ github.workspace }}/ai-review-src/ai-review/lib
     steps:
       - name: Checkout PR head
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -139,6 +142,8 @@ jobs:
           persist-credentials: false
 
       - name: Checkout AI review prompts and scripts
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -149,6 +154,8 @@ jobs:
 
       - name: Carry over approval
         id: carry
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |

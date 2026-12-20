@@ -17,7 +17,7 @@ const body = (sha) => `### AI review: approve for \`${sha.slice(0, 7)}\`\n\nFine
 // merge base; changes maps a head to its raw diff.
 const ACTIONS = { login: 'github-actions[bot]' }
 
-async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) }], statuses = [{ context: 'other', state: 'failure', creator: ACTIONS }, { context: 'ai-review', state: 'success', creator: ACTIONS }], notAncestor = false, changes = {}, gitFails = false, updateFails = false, criss = false } = {}) {
+async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) }], statuses = [{ context: 'other', state: 'failure', creator: ACTIONS }, { context: 'ai-review', state: 'success', creator: ACTIONS }], notAncestor = false, changes = {}, gitFails = false, updateFails = false, criss = null } = {}) {
   const calls = []
   const gitCalls = []
   const git = async (args) => {
@@ -29,7 +29,7 @@ async function runCarry ({ comments = [{ id: 9, user: BOT, body: body(REVIEWED) 
     }
     if (args[0] === 'merge-base') {
       if (args[1] !== '--all' || args[2] !== BASE) throw new Error('git merge-base: wrong arguments')
-      return (args[3] === REVIEWED ? OLD_BASE : NEW_BASE) + (criss && args[3] === HEAD ? `\n${'9'.repeat(40)}` : '') + '\n'
+      return (args[3] === REVIEWED ? OLD_BASE : NEW_BASE) + (args[3] === criss ? `\n${'9'.repeat(40)}` : '') + '\n'
     }
     const head = args[args.length - 1]
     return changes[head] ?? ':100644 100644 1 2 M\0a\0'
@@ -89,7 +89,8 @@ test('anything else reviews in full and posts nothing', async () => {
     { statuses: [{ context: 'ai-review', state: 'success', creator: { login: 'mallory' } }] },
     { changes: { [HEAD]: ':100644 100644 1 3 M\0a\0' } },
     { gitFails: true },
-    { criss: true }
+    { criss: HEAD },
+    { criss: REVIEWED }
   ]) {
     const { result, calls } = await runCarry(opts)
     assert.equal(result, false, JSON.stringify(opts))
