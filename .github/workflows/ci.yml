@@ -26,8 +26,14 @@ jobs:
       - name: Test the PR description check
         run: node --test pr-description/*.test.js
 
+      - name: Test the release summary script
+        run: node --test release-summary/*.test.js
+
       - name: Test the shell lint script
         run: node --test surface-lint/*.test.js
+
+      - name: Test the notify-deploys action
+        run: node --test notify-deploys/*.test.js
 
   surface-lint:
     uses: ./.github/workflows/surface-lint.yml

@@ -1,0 +1,49 @@
+name: Notify #deploys
+description: Post a system change to the #deploys Slack channel (SOC 2, system changes communicated).
+
+inputs:
+  webhook-url:
+    description: Slack incoming webhook for #deploys (pass secrets.SLACK_DEPLOYS_WEBHOOK_URL).
+    required: true
+  application:
+    description: What changed, e.g. "Backend", "CLI" or "Infrastructure".
+    required: true
+  version:
+    description: >-
+      The release tag or commit deployed, e.g. "v1.2.3" or "[v1.2.3](https://…)".
+      Links work as in details. Leave empty when there is none.
+    default: ''
+  previous-version:
+    description: >-
+      The version this one replaces, shown as "previous → version" when it differs.
+      Links work as in details. Leave empty when unknown.
+    default: ''
+  environment:
+    description: production, staging or uat. Leave empty for a release.
+    default: ''
+  link:
+    description: Where the change lives, such as the website, package or release page. Shown only on success.
+    default: ''
+  details:
+    description: >-
+      Extra rows after the standard ones, one "Label: value" per line, e.g. "Migrations: 2 applied".
+      The label can't be empty or contain a colon.
+      A value can mix plain text with any number of "[text](url)" links, e.g. "Migrations: [2 applied](https://…)".
+      A link whose URL isn't http(s) without whitespace, |, < or > shows as its text, with a warning.
+      A row with an empty value is left out, and a line without a colon is dropped with a warning.
+    default: ''
+  extra-links:
+    description: >-
+      Extra links before View run, one "Text: URL" per line, e.g. "Changelog: https://…". Shown whatever the outcome.
+      The text can't be empty or contain a colon.
+      A link with an empty URL is left out, and a malformed line or bad URL is dropped with a warning.
+    default: ''
+  results:
+    description: >-
+      Whitespace-separated job results, e.g. join(needs.*.result, ' '). Any failure posts Failed,
+      else any cancelled posts Cancelled, else all success posts Success, else Skipped.
+    required: true
+
+runs:
+  using: node24
+  main: notify.js

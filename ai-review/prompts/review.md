@@ -41,14 +41,15 @@ A PR cannot merge until you approve its latest commit.
    changed.
 4. Post each design finding you keep (its description starts
    "D<n>:") in the form ./ai-review-context/lenses/design.md
-   gives; it doesn't count toward the nit cap. Post every other
-   finding you keep as an inline comment that starts
-   with "Blocking:" or "nit:", in at most 3 short sentences: the
-   problem, what goes wrong, and the fix. Post at most 5 nits.
-   If ./ai-review-history/delta.diff exists, post nits only on
-   lines that both it and pr.diff change; blocking findings may
-   be anywhere in the PR. A review-question finding names its
-   question.
+   gives. Post every other finding you keep as an inline
+   comment that starts with "Blocking:" or "nit:", in at most 3
+   short sentences: the problem, what goes wrong, and the fix.
+   Post every nit you keep now, so the author can fix them all
+   in one push.
+   If ./ai-review-history/delta.diff exists, post nits, medium
+   design findings included, only on lines that both it and
+   pr.diff change; blocking findings may be anywhere in the PR.
+   A review-question finding names its question.
 5. Set verdict to "request_changes" if any finding you keep is
    blocking under the severity rule in
    ./ai-review-context/reviewer.md. Re-check every blocking
