@@ -7,14 +7,18 @@
 
 const path = require('path')
 const { findSummary } = require('./collect.js')
-const { gitClient, mergeBase, isAncestor } = require('./diff.js')
+const { gitClient, isAncestor } = require('./diff.js')
 const { carried, carriedBody } = require('./record.js')
 
 
 // Each changed file's modes, blob ids and path, from the head's merge
 // base with the base branch. Equal exactly when the PR's changes are.
+// A head with two merge bases could pick the one that hides a change,
+// so it is reviewed in full.
 async function ownChanges (git, base, head) {
-  const from = await mergeBase(git, base, head)
+  const bases = (await git(['merge-base', '--all', base, head])).trim().split('\n')
+  if (bases.length !== 1) throw new Error(`${head.slice(0, 7)} has ${bases.length} merge bases with the base branch`)
+  const from = bases[0]
   return git(['diff', '--raw', '-z', '--full-index', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', from, head])
 }
 
