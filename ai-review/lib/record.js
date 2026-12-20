@@ -3,7 +3,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { summaryPrefix, shaMarker } = require('./summary.js')
+const { summaryPrefix, shaMarker, stripMarkers } = require('./summary.js')
 
 const DESIGN_FOOTER = 'Advisory: design comments don\'t block a draft. Each push to the draft gets a new design review; once the PR is ready, the required review blocks on high-severity design findings.'
 
@@ -28,6 +28,13 @@ function verdictBody ({ sha, verdict, summary, findings, url }) {
   const lines = findings.map((f) => `- \`${f.file}${f.line != null ? `:${f.line}` : ''}\`: ${f.description}`)
   const blocking = lines.length ? `**Blocking findings**\n\n${lines.join('\n')}\n\n` : ''
   return `${summaryPrefix('review')} ${verdict.replace('_', ' ')} for \`${sha.slice(0, 7)}\`\n\n${summary}\n\n${blocking}[Review run](${url})\n${shaMarker(sha)}`
+}
+
+// A carried summary: the reviewed body, with its note and marker moved
+// to the new head.
+function carriedBody (body, sha) {
+  const kept = stripMarkers(body).replace(/\n*Carried over to `[0-9a-f]{7}`:[^\n]*/g, '').trimEnd()
+  return `${kept}\n\nCarried over to \`${sha.slice(0, 7)}\`: only the base branch was merged in, so the PR's own changes are the ones reviewed above.\n${shaMarker(sha)}`
 }
 
 async function setStatus (github, context, env, state, description) {
@@ -97,4 +104,4 @@ async function record ({ github, context, core, env = process.env }) {
   }
 }
 
-module.exports = { pending, queued, carried, record, designBody, verdictBody, angleNames }
+module.exports = { pending, queued, carried, record, designBody, verdictBody, carriedBody, angleNames }

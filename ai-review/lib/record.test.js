@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { record, pending, queued, designBody, verdictBody, angleNames } = require('./record.js')
+const { record, pending, queued, designBody, verdictBody, carriedBody, angleNames } = require('./record.js')
 
 const SHA = 'f'.repeat(40)
 const URL = 'https://github.com/o/r/actions/runs/1'
@@ -17,6 +17,16 @@ test('verdictBody lists blocking findings only when there are some', () => {
     verdictBody({ sha: SHA, verdict: 'request_changes', summary: 'No.', findings: [{ file: 'a.go', line: 0, description: 'x' }, { file: 'b.go', description: 'y' }], url: URL }),
     `### AI review: request changes for \`fffffff\`\n\nNo.\n\n**Blocking findings**\n\n- \`a.go:0\`: x\n- \`b.go\`: y\n\n[Review run](${URL})\n<!-- ai-review sha=${SHA} -->`
   )
+})
+
+test('carriedBody moves the note and marker to the new head', () => {
+  const reviewed = verdictBody({ sha: 'a'.repeat(40), verdict: 'approve', summary: 'Fine.', findings: [], url: URL })
+  const once = carriedBody(reviewed, SHA)
+  assert.equal(once, `${reviewed.replace(/\n<!--.*-->$/, '')}\n\nCarried over to \`fffffff\`: only the base branch was merged in, so the PR's own changes are the ones reviewed above.\n<!-- ai-review sha=${SHA} -->`)
+  const twice = carriedBody(once, 'e'.repeat(40))
+  assert.equal(twice.match(/Carried over/g).length, 1)
+  assert.equal(twice.match(/<!-- ai-review/g).length, 1)
+  assert.match(twice, /Carried over to `eeeeeee`.*\n<!-- ai-review sha=e{40} -->$/)
 })
 
 test('designBody ends with the advisory footer', () => {

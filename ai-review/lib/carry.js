@@ -6,25 +6,16 @@
 // review: skipping is only ever a saving.
 
 const path = require('path')
-const { shaMarker } = require('./summary.js')
 const { findSummary } = require('./collect.js')
 const { gitClient, mergeBase, isAncestor } = require('./diff.js')
-const { carried } = require('./record.js')
+const { carried, carriedBody } = require('./record.js')
 
-const NOTE = /\n*Carried over to `[0-9a-f]{7}`:[^\n]*/g
-const MARKER = /\n*<!-- ai-review sha=[0-9a-f]{40} -->/g
 
 // Each changed file's modes, blob ids and path, from the head's merge
 // base with the base branch. Equal exactly when the PR's changes are.
 async function ownChanges (git, base, head) {
   const from = await mergeBase(git, base, head)
   return git(['diff', '--raw', '-z', '--full-index', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', from, head])
-}
-
-// The summary with its note and marker moved to the new head.
-function carriedBody (body, sha) {
-  const kept = body.replace(MARKER, '').replace(NOTE, '').trimEnd()
-  return `${kept}\n\nCarried over to \`${sha.slice(0, 7)}\`: only the base branch was merged in, so the PR's own changes are the ones reviewed above.\n${shaMarker(sha)}`
 }
 
 // The newest status in the review's context on sha is a success that
@@ -60,4 +51,4 @@ async function carry ({ github, context, core, exec, env = process.env, git }) {
   }
 }
 
-module.exports = { carry, carriedBody }
+module.exports = { carry }

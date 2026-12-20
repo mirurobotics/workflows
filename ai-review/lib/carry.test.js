@@ -1,6 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { carry, carriedBody } = require('./carry.js')
+const { carry } = require('./carry.js')
+const { carriedBody } = require('./record.js')
 
 const REVIEWED = 'a'.repeat(40)
 const HEAD = 'b'.repeat(40)
@@ -11,15 +12,6 @@ const URL = 'https://github.com/o/r/actions/runs/1'
 const BOT = { login: 'github-actions[bot]' }
 
 const body = (sha) => `### AI review: approve for \`${sha.slice(0, 7)}\`\n\nFine.\n\n[Review run](${URL})\n<!-- ai-review sha=${sha} -->`
-
-test('carriedBody moves the note and marker to the new head', () => {
-  const once = carriedBody(body(REVIEWED), HEAD)
-  assert.equal(once, `${body(REVIEWED).replace(/\n<!--.*-->$/, '')}\n\nCarried over to \`bbbbbbb\`: only the base branch was merged in, so the PR's own changes are the ones reviewed above.\n<!-- ai-review sha=${HEAD} -->`)
-  const twice = carriedBody(once, 'f'.repeat(40))
-  assert.equal(twice.match(/Carried over/g).length, 1)
-  assert.equal(twice.match(/<!-- ai-review/g).length, 1)
-  assert.match(twice, /Carried over to `fffffff`.*\n<!-- ai-review sha=f{40} -->$/)
-})
 
 // The reviewed head and the new head each meet the base at their own
 // merge base; changes maps a head to its raw diff.

@@ -15,4 +15,7 @@ function lastReviewedSha (body) {
   return marks.length ? marks[marks.length - 1][1] : ''
 }
 
-module.exports = { summaryPrefix, shaMarker, lastReviewedSha }
+// The body without its markers.
+const stripMarkers = (body) => body.replace(new RegExp(`\\n*${SHA_MARKER.source}`, 'g'), '')
+
+module.exports = { summaryPrefix, shaMarker, lastReviewedSha, stripMarkers }
