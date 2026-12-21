@@ -1,0 +1,30 @@
+name: AI review prepare
+description: >-
+  Internal to Miru. Collects the PR's description, diff and earlier review rounds, and
+  plans the phase's prompt, Claude arguments and reviewers.
+
+outputs:
+  prompt:
+    description: The phase's prompt.
+    value: ${{ steps.prepare.outputs.prompt }}
+  claude-args:
+    description: The phase's Claude arguments.
+    value: ${{ steps.prepare.outputs.claude_args }}
+  comment-id:
+    description: The summary comment to edit.
+    value: ${{ steps.prepare.outputs.comment_id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare review
+      id: prepare
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const { collect } = await import(`${process.env.ACTION_PATH}/../lib/collect.js`)
+          const { plan } = await import(`${process.env.ACTION_PATH}/../lib/plan.js`)
+          const { files, delta } = await collect({ github, context, core, exec })
+          plan({ core, files, delta })

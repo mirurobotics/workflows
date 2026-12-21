@@ -1,0 +1,14 @@
+name: AI review pending
+description: Internal to Miru. Sets the ai-review commit status to pending while Claude reviews.
+
+runs:
+  using: composite
+  steps:
+    - name: Set status pending
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const { pending } = await import(`${process.env.ACTION_PATH}/../lib/record.js`)
+          await pending({ github, context })

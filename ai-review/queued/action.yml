@@ -1,0 +1,14 @@
+name: AI review queued
+description: Internal to Miru. Passes the ai-review commit status on a merge queue commit.
+
+runs:
+  using: composite
+  steps:
+    - name: Set status success
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const { queued } = await import(`${process.env.ACTION_PATH}/../lib/record.js`)
+          await queued({ github, context })

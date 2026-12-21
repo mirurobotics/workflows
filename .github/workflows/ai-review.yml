@@ -149,9 +149,7 @@ jobs:
 
       - name: Set status pending
         if: env.PHASE == 'review'
-        uses: ./ai-review-src/ai-review
-        with:
-          step: pending
+        uses: ./ai-review-src/ai-review/pending
 
       # A missing or expired token fails the review, rather than quietly
       # reviewing without the skills.
@@ -181,9 +179,7 @@ jobs:
       # so Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
-        uses: ./ai-review-src/ai-review
-        with:
-          step: prepare
+        uses: ./ai-review-src/ai-review/prepare
 
       # Each phase's tools, turns and output schema are in plan.js. The
       # timeout stays under the job's so Record can still set an error
@@ -217,9 +213,8 @@ jobs:
       # sets the status (ai-review/lib/record.js).
       - name: Record
         if: always()
-        uses: ./ai-review-src/ai-review
+        uses: ./ai-review-src/ai-review/record
         with:
-          step: record
           result: ${{ steps.claude.outputs.structured_output }}
           comment-id: ${{ steps.prepare.outputs.comment-id }}
 
@@ -245,6 +240,4 @@ jobs:
           persist-credentials: false
 
       - name: Set status success
-        uses: ./ai-review-src/ai-review
-        with:
-          step: queued
+        uses: ./ai-review-src/ai-review/queued
