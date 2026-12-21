@@ -12,9 +12,9 @@ class InputError extends Error {}
 class SlackError extends Error {}
 
 function run (env, print) {
-  return main(env, print).catch((err) => {
+  return main(env, print).then(() => 0, (err) => {
     print(workflowCommand('error', err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message))
-    process.exitCode = 1
+    return 1
   })
 }
 
