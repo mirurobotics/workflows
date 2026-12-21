@@ -91,7 +91,7 @@ function run (body, { fetchFails = false, status = 404, labels = [], maxChars = 
 }
 
 function pr (fields) {
-  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, base: { ref: 'main' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {
@@ -223,4 +223,18 @@ test('check: passes a PR at the line limit and fails one over it', async () => {
 test('check: skips the line limit on a bot PR and when turned off', async () => {
   assert.deepEqual((await run('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitNotRun, user: { type: 'Bot' } })).failed, [])
   assert.deepEqual((await run('x', { ...NO_OTHER_CHECKS, maxLines: 0, git: gitNotRun })).failed, [])
+})
+
+test('check: skips the line limit when a feature branch merges into main or main into a feature branch', async () => {
+  for (const [base, head] of [['main', 'feature/billing'], ['feature/billing', 'sync-main/billing']]) {
+    assert.deepEqual((await run('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitNotRun, base: { ref: base }, head: { ref: head } })).failed, [])
+  }
+  for (const [base, head] of [['main', 'sync-main/billing'], ['feature/billing', 'feature/other'], ['feature/billing', 'feat/invoices']]) {
+    assert.equal((await run('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitChanging(11), base: { ref: base }, head: { ref: head } })).failed.length, 1)
+  }
+})
+
+test('check: still checks the description of a feature branch merge', async () => {
+  const out = await run('x'.repeat(11), { ...NO_OTHER_CHECKS, maxChars: 10, base: { ref: 'main' }, head: { ref: 'feature/billing' } })
+  assert.match(out.failed[0], /description is 11 characters.*limit is 10/)
 })

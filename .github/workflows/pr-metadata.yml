@@ -17,7 +17,7 @@ on:
         type: number
         default: 1000
       max-lines:
-        description: "Max changed lines in a PR, not counting generated files (0 disables)"
+        description: "Max changed lines in a PR, not counting generated files (0 disables). Skipped for feature/* into main and sync-main/* into feature/*"
         type: number
         default: 500
       require-linear-issue:
