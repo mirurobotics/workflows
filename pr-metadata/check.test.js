@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { check, countedText } from "./check.js";
+import { countedText } from "./check.js";
+import { ISSUE_URL, LINK, LINK_HTML, rendered, run } from "./fixtures.js";
 
 test("countedText: drops attribution, comments and footers", () => {
   const body = [
@@ -51,96 +52,6 @@ test("countedText: counts every section", () => {
 test("countedText: handles a missing body", () => {
   assert.equal(countedText(null), "");
 });
-
-const ISSUE_URL = "https://linear.app/mirurobotics/issue/ENG-1";
-const LINK = `Closes [ENG-1](${ISSUE_URL})`;
-
-function rendered(href, text) {
-  return `<p>Closes <a href="${href}" rel="nofollow">${text}</a></p>`;
-}
-
-const LINK_HTML = rendered(ISSUE_URL, "ENG-1");
-
-function run(
-  body,
-  {
-    fetchFails = false,
-    status = 404,
-    labels = [],
-    maxChars = 10,
-    maxLines = 0,
-    git,
-    requireLinearIssue = true,
-    requireTaskLabel = true,
-    html,
-    ...fields
-  } = {},
-) {
-  const out = { info: [], warning: [], failed: [], rendered: [] };
-  const core = {
-    info: (message) => out.info.push(message),
-    warning: (message) => out.warning.push(message),
-    setFailed: (message) => out.failed.push(message),
-  };
-  const github = {
-    rest: {
-      pulls: {
-        get: async () => {
-          if (fetchFails) throw Object.assign(new Error("failed"), { status });
-          return { data: pr({ ...fields, labels, body }) };
-        },
-      },
-      markdown: {
-        render: async ({ text }) => {
-          out.rendered.push(text);
-          return { data: html ?? `<p>${text}</p>` };
-        },
-      },
-    },
-  };
-  const context = {
-    repo: { owner: "o", repo: "r" },
-    payload: {
-      pull_request: pr({
-        ...fields,
-        ...(fetchFails ? { body } : { body: "stale", title: "stale" }),
-      }),
-    },
-  };
-  return check({
-    github,
-    context,
-    core,
-    exec: fakeExec(git),
-    prPath: "pr",
-    maxChars,
-    maxLines,
-    requireLinearIssue,
-    requireTaskLabel,
-  }).then(() => out);
-}
-
-function fakeExec(git) {
-  return {
-    getExecOutput: async (command, args, { cwd }) => {
-      assert.equal(command, "git");
-      assert.equal(cwd, "pr");
-      return { exitCode: 0, stdout: await git(args), stderr: "" };
-    },
-  };
-}
-
-function pr(fields) {
-  return {
-    number: 1,
-    title: "feat: a thing",
-    user: { type: "User" },
-    head: { ref: "feat/a-thing" },
-    labels: [],
-    body: "",
-    ...fields,
-  };
-}
 
 test("check: passes at the limit and fails over it, using the live body", async () => {
   assert.deepEqual(
@@ -338,107 +249,6 @@ test("check: each check turns off on its own", async () => {
 test("check: reads the label from the live PR, not the event", async () => {
   assert.deepEqual(
     (await run("x", { labels: [{ name: "no-linear-issue" }] })).failed,
-    [],
-  );
-});
-
-const ATTRIBUTION =
-  '<!-- claude-projects-attribution: {"github_login":"x"} -->\n';
-const NO_OTHER_CHECKS = { maxChars: 0, requireLinearIssue: false };
-
-test("check: fails a Claude project PR with no task label", async () => {
-  const out = await run(ATTRIBUTION, NO_OTHER_CHECKS);
-  assert.match(
-    out.failed[0],
-    /no task label.*`task: PR Board`.*re-run this job/,
-  );
-  assert.equal(
-    (
-      await run(ATTRIBUTION, {
-        ...NO_OTHER_CHECKS,
-        labels: [{ name: "task:" }, { name: "task:PR Board" }],
-      })
-    ).failed.length,
-    1,
-  );
-  assert.equal(
-    (await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, user: { type: "Bot" } }))
-      .failed.length,
-    1,
-  );
-});
-
-test("check: passes a Claude project PR with a task label from the live PR", async () => {
-  assert.deepEqual(
-    (
-      await run(ATTRIBUTION, {
-        ...NO_OTHER_CHECKS,
-        labels: [{ name: "stale" }, { name: "task: PR Board" }],
-      })
-    ).failed,
-    [],
-  );
-});
-
-test("check: needs no task label on a PR not opened from a Claude project, or when turned off", async () => {
-  assert.deepEqual((await run("x", NO_OTHER_CHECKS)).failed, []);
-  assert.deepEqual(
-    (await run("The marker is `" + ATTRIBUTION.trim() + "`", NO_OTHER_CHECKS))
-      .failed,
-    [],
-  );
-  assert.deepEqual(
-    (await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, requireTaskLabel: false }))
-      .failed,
-    [],
-  );
-});
-
-function gitChanging(lines) {
-  const outputs = {
-    diff: `${lines}\t0\ta.txt\0`,
-    "check-attr": "a.txt\0linguist-generated\0unspecified\0",
-    "cat-file": "x\n",
-  };
-  return async (args) => outputs[args[0]];
-}
-
-async function gitNotRun() {
-  throw new Error("git ran");
-}
-
-test("check: passes a PR at the line limit and fails one over it", async () => {
-  assert.deepEqual(
-    (await run("x", { ...NO_OTHER_CHECKS, maxLines: 10, git: gitChanging(10) }))
-      .failed,
-    [],
-  );
-  const out = await run("x", {
-    ...NO_OTHER_CHECKS,
-    maxLines: 10,
-    git: gitChanging(11),
-  });
-  assert.match(
-    out.failed[0],
-    /changes 11 lines.*limit is 10\. Split it.*`linguist-generated=true`/,
-  );
-});
-
-test("check: skips the line limit on a bot PR and when turned off", async () => {
-  assert.deepEqual(
-    (
-      await run("x", {
-        ...NO_OTHER_CHECKS,
-        maxLines: 10,
-        git: gitNotRun,
-        user: { type: "Bot" },
-      })
-    ).failed,
-    [],
-  );
-  assert.deepEqual(
-    (await run("x", { ...NO_OTHER_CHECKS, maxLines: 0, git: gitNotRun }))
-      .failed,
     [],
   );
 });
