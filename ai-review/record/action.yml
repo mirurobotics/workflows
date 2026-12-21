@@ -5,11 +5,11 @@ description: >-
 
 inputs:
   result:
-    description: The Claude session's structured output.
-    required: true
+    description: The Claude session's structured output. Empty when Claude failed, which records a failure.
+    default: ''
   comment-id:
-    description: The summary comment to edit, from prepare.
-    required: true
+    description: The summary comment to edit, from prepare. Empty on a phase's first round, which creates it.
+    default: ''
 
 runs:
   using: composite
