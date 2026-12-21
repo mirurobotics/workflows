@@ -1,0 +1,67 @@
+name: Release summary
+description: >-
+  Internal to Miru. Has Claude summarize a published release's notes and writes the
+  summary into the release.
+
+inputs:
+  tag:
+    description: The published release's tag, e.g. github.ref_name.
+    required: true
+  model:
+    description: Claude model that writes the summary.
+    required: true
+  anthropic-api-key:
+    description: Anthropic API key. Set this or claude-code-oauth-token.
+    required: true
+  claude-code-oauth-token:
+    description: Claude Code OAuth token from `claude setup-token`. Set this or anthropic-api-key.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Claude Code
+      shell: bash
+      env:
+        CLAUDE_CODE_VERSION: 2.1.284
+      run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
+    - name: Read the release notes
+      id: notes
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TAG: ${{ inputs.tag }}
+        NOTES: ${{ github.workspace }}/release-notes.md
+      with:
+        script: |
+          const { readNotes } = await import(`${process.env.ACTION_PATH}/summary.js`)
+          await readNotes({ github, context, core, tag: process.env.TAG, notesPath: process.env.NOTES })
+
+    - name: Summarize the release notes
+      if: steps.notes.outputs.release-id != ''
+      working-directory: ${{ runner.temp }}
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
+        MODEL: ${{ inputs.model }}
+        PROMPT: ${{ github.action_path }}/prompt.md
+        NOTES: ${{ github.workspace }}/release-notes.md
+        RESULT: ${{ github.workspace }}/release-summary.json
+      run: |
+        claude -p --model "$MODEL" --tools "" --output-format json \
+          --system-prompt-file "$PROMPT" <"$NOTES" | tee "$RESULT"
+
+    - name: Write the summary into the release
+      if: steps.notes.outputs.release-id != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        RELEASE_ID: ${{ steps.notes.outputs.release-id }}
+        NOTES: ${{ github.workspace }}/release-notes.md
+        RESULT: ${{ github.workspace }}/release-summary.json
+      with:
+        script: |
+          const { writeSummary } = await import(`${process.env.ACTION_PATH}/summary.js`)
+          await writeSummary({ github, context, core, releaseId: Number(process.env.RELEASE_ID), notesPath: process.env.NOTES, resultPath: process.env.RESULT })
