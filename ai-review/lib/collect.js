@@ -25,7 +25,7 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   const { diff, files } = await changes(git, { from: base, to: env.SHA, attrs: base })
   fs.writeFileSync(path.join(dir, 'pr.diff'), diff)
 
-  const comments = await writeHistory(github, { owner, repo, number: pull.number, history })
+  const comments = await fetchAndWriteHistory(github, { owner, repo, number: pull.number, history })
 
   const summary = findSummary(comments, env.PHASE)
   core.setOutput('comment_id', summary.id)
@@ -41,7 +41,7 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   return { files, delta }
 }
 
-async function writeHistory (github, { owner, repo, number, history }) {
+async function fetchAndWriteHistory (github, { owner, repo, number, history }) {
   const resolved = await resolvedThreads(github, owner, repo, number)
   const threads = await github.paginate(github.rest.pulls.listReviewComments, { owner, repo, pull_number: number, per_page: 100 })
   fs.writeFileSync(path.join(history, 'review-threads.md'), renderThreads(threads, resolved))
