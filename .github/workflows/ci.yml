@@ -37,3 +37,8 @@ jobs:
 
   surface-lint:
     uses: ./.github/workflows/surface-lint.yml
+
+  lint:
+    uses: ./.github/workflows/ts-lint.yml
+    with:
+      node-version-file: package.json

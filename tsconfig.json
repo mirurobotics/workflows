@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "module": "nodenext",
+    "noEmit": true,
+    "target": "es2022"
+  },
+  "include": ["**/*.js"]
+}
