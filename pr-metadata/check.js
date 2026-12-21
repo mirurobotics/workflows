@@ -33,6 +33,7 @@ async function check ({ github, context, core, exec, prPath, maxChars, maxLines,
   if (requireTaskLabel) checkTaskLabel({ core, pullRequest, recheck })
   if (pullRequest.user.type === 'Bot') return
   await checkDescription({ github, core, pullRequest, text, recheck, maxChars, requireLinearIssue })
+  if (isFeatureBranchMerge(pullRequest)) return core.info('Feature branch merge, skipping the size check.')
   if (maxLines > 0) await checkSize({ core, git: gitClient({ exec, cwd: prPath }), maxLines })
 }
 
@@ -63,6 +64,12 @@ async function checkDescription ({ github, core, pullRequest, text, recheck, max
     const html = (await github.rest.markdown.render({ text, request })).data
     if (!LINEAR_ISSUE.test(html)) core.setFailed(`PR description links no Linear issue. Add a link such as \`Closes [ENG-123](https://linear.app/mirurobotics/issue/ENG-123)\` to it, then ${recheck}. A PR that needs no issue can take the \`${NO_LINEAR_ISSUE_LABEL}\` label instead.`)
   }
+}
+
+function isFeatureBranchMerge ({ base, head }) {
+  const isIntoMain = base.ref === 'main' && head.ref.startsWith('feature/')
+  const isMainIntoFeature = base.ref.startsWith('feature/') && head.ref.startsWith('sync-main/')
+  return isIntoMain || isMainIntoFeature
 }
 
 async function checkSize ({ core, git, maxLines }) {

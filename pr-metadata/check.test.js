@@ -126,3 +126,8 @@ test('check: each check turns off on its own', async () => {
   assert.deepEqual(out.rendered, [])
   assert.deepEqual((await run(LINK, { maxChars: 0, html: LINK_HTML })).failed, [])
 })
+
+test('check: still checks the description of a feature branch merge', async () => {
+  const out = await run('x'.repeat(11), { ...NO_OTHER_CHECKS, maxChars: 10, base: { ref: 'main' }, head: { ref: 'feature/billing' } })
+  assert.match(out.failed[0], /description is 11 characters.*limit is 10/)
+})

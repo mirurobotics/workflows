@@ -160,3 +160,12 @@ test('check: skips the line limit on a bot PR and when turned off', async () => 
   assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitNotRun, user: { type: 'Bot' } })).failed, [])
   assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 0, git: gitNotRun })).failed, [])
 })
+
+test('check: skips the line limit when a feature branch merges into main or main into a feature branch', async () => {
+  for (const [base, head] of [['main', 'feature/billing'], ['feature/billing', 'sync-main/billing']]) {
+    assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitNotRun, base: { ref: base }, head: { ref: head } })).failed, [])
+  }
+  for (const [base, head] of [['main', 'sync-main/billing'], ['feature/billing', 'feature/other'], ['feature/billing', 'feat/invoices']]) {
+    assert.equal((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitChanging(11), base: { ref: base }, head: { ref: head } })).failed.length, 1)
+  }
+})

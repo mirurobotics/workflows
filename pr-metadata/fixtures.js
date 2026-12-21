@@ -50,7 +50,7 @@ function fakeExec (git) {
 }
 
 function pr (fields) {
-  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, base: { ref: 'main' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
 export { ISSUE_URL, LINK, LINK_HTML, NO_OTHER_CHECKS, rendered, run }

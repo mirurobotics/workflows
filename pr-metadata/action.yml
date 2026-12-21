@@ -9,7 +9,7 @@ inputs:
     description: Max characters in a PR description (0 disables).
     required: true
   max-lines:
-    description: Max changed lines in a PR, not counting generated files (0 disables).
+    description: Max changed lines in a PR, not counting generated files (0 disables). Skipped for feature/* into main and sync-main/* into feature/*.
     required: true
   require-linear-issue:
     description: Fail a PR whose description links no Linear issue.
