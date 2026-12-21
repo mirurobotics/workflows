@@ -11,6 +11,7 @@ const SHA_B = 'b'.repeat(40)
 const SHA_C = 'c'.repeat(40)
 const BASE = 'd'.repeat(40)
 const MERGE_BASE = 'e'.repeat(40)
+const NO_MERGE_BASE = new Error('git merge-base failed: no merge base')
 
 test('quote prefixes every line and leaves an empty body empty', () => {
   assert.equal(quote('one\ntwo'), '> one\n> two')
@@ -24,13 +25,13 @@ const comment = (over) => ({
 })
 
 test('renderThreads groups replies under the oldest thread first', () => {
-  const md = renderThreads([
+  const markdown = renderThreads([
     comment({ id: 20, created_at: '2026-01-02T00:00:00Z', body: 'second thread' }),
     comment({ id: 10, created_at: '2026-01-01T00:00:00Z', line: null, original_line: 7, body: 'first\nthread' }),
     comment({ id: 11, in_reply_to_id: 10, created_at: '2026-01-03T00:00:00Z', user: { login: 'bob' }, body: 'reply' }),
     comment({ id: 30, created_at: '2026-01-04T00:00:00Z', subject_type: 'file', body: '' })
   ], { 10: true })
-  assert.equal(md, [
+  assert.equal(markdown, [
     `## f.go:7 (outdated) (resolved) at aaaaaaa\n\n**alice** (MEMBER, 2026-01-01T00:00:00Z):\n\n> first\n> thread\n\n**bob** (MEMBER, 2026-01-03T00:00:00Z):\n\n> reply\n\n`,
     `## f.go:3 at aaaaaaa\n\n**alice** (MEMBER, 2026-01-02T00:00:00Z):\n\n> second thread\n\n`,
     `## f.go (file comment) at aaaaaaa\n\n**alice** (MEMBER, 2026-01-04T00:00:00Z):\n\n\n\n`
@@ -60,20 +61,27 @@ test('findSummary takes the last bot summary of the phase and its last marker', 
   assert.deepEqual(findSummary([], 'review'), { id: '', lastSha: '' })
 })
 
-// A fake Octokit serving one PR's comments.
+async function runCollect ({ phase = 'review', issueComments, ...gitOpts } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collect-'))
+  const outputs = {}
+  const core = { setOutput: (name, value) => { outputs[name] = value }, info: () => {} }
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 5, title: 'T', body: null, base: { sha: BASE } } } }
+  const { git, calls } = fakeGit(gitOpts)
+  const result = await collect({ github: fakeGithub({ issueComments }), context, core, git, env: { PHASE: phase, SHA: SHA_B, GITHUB_WORKSPACE: root } })
+  const read = (file) => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null)
+  return { outputs, read, result, calls }
+}
+
 function fakeGithub ({ issueComments = [] }) {
   const route = (name) => () => name
   const lists = { listReviewComments: [], listComments: issueComments }
   return {
     rest: { pulls: { listReviewComments: route('listReviewComments') }, issues: { listComments: route('listComments') } },
-    paginate: async (fn, args) => lists[fn(args)],
+    paginate: async (endpoint, args) => lists[endpoint(args)],
     graphql: async () => ({ repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] } } } })
   }
 }
 
-// A fake git over a clone where BASE and SHA_B meet at MERGE_BASE and
-// SHA_A is an ancestor of SHA_B unless notAncestor. Diffs name their
-// endpoints.
 function fakeGit ({ noMergeBase = false, notAncestor = false } = {}) {
   const calls = []
   const git = async (args) => {
@@ -83,24 +91,13 @@ function fakeGit ({ noMergeBase = false, notAncestor = false } = {}) {
       return ''
     }
     if (args[0] === 'merge-base') {
-      if (noMergeBase) throw new Error('git merge-base failed: no merge base')
+      if (noMergeBase) throw NO_MERGE_BASE
       return MERGE_BASE + '\n'
     }
-    const [from, to] = args.slice(-2)
-    return args.includes('--numstat') ? '1\t0\ta\0' : `diff --git a/a b/a\n${from}..${to}\n`
+    const [from, until] = args.slice(-2)
+    return args.includes('--numstat') ? '1\t0\ta\0' : `diff --git a/a b/a\n${from}..${until}\n`
   }
   return { git, calls }
-}
-
-async function runCollect ({ phase = 'review', issueComments, ...gitOpts } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collect-'))
-  const outputs = {}
-  const core = { setOutput: (k, v) => { outputs[k] = v }, info: () => {} }
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 5, title: 'T', body: null, base: { sha: BASE } } } }
-  const { git, calls } = fakeGit(gitOpts)
-  const result = await collect({ github: fakeGithub({ issueComments }), context, core, git, env: { PHASE: phase, SHA: SHA_B, GITHUB_WORKSPACE: root } })
-  const read = (p) => (fs.existsSync(path.join(root, p)) ? fs.readFileSync(path.join(root, p), 'utf8') : null)
-  return { outputs, read, result, calls }
 }
 
 const summary = [{ id: 9, user: { login: 'github-actions[bot]' }, body: `### AI review: approve\n<!-- ai-review sha=${SHA_A} -->` }]
@@ -119,7 +116,7 @@ test('collect diffs the PR from its merge base, with the base\'s attributes', as
 })
 
 test('collect fails when git finds no merge base', async () => {
-  await assert.rejects(runCollect({ noMergeBase: true }), /no merge base/)
+  await assert.rejects(runCollect({ noMergeBase: true }), (err) => err === NO_MERGE_BASE)
 })
 
 test('collect writes the delta since the last reviewed head', async () => {
