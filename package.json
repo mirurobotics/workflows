@@ -1,0 +1,14 @@
+{
+  "name": "workflows",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "lint": "tstools lint"
+  },
+  "devDependencies": {
+    "tstools": "github:mirurobotics/tstools#ee386aeebe0452eb4cfb0472a8a0a1f3670f9d49",
+    "typescript": "^7.0.2"
+  }
+}
