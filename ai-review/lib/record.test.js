@@ -103,8 +103,8 @@ test('a design review posts its summary and sets no status', async () => {
 })
 
 test('a design review with no summary fails without a status', async () => {
-  const { statuses, error } = await runRecord({ phase: 'design', result: {} })
-  assert.deepEqual(statuses, [])
+  const { calls, error } = await runRecord({ phase: 'design', result: {} })
+  assert.deepEqual(calls, [])
   assert.ok(error instanceof Error)
 })
 

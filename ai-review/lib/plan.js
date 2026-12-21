@@ -104,10 +104,10 @@ function reviewers ({ total, lines, tests }) {
   return { correctness: ['correctness', 'contracts'], safety, ...(quality.length ? { quality } : {}), design }
 }
 
-function writeReviewers (dir, plan) {
+function writeReviewers (dir, chosen) {
   fs.mkdirSync(path.join(dir, 'angles'), { recursive: true })
   fs.cpSync(path.join(PROMPTS, 'reviewer.md'), path.join(dir, 'reviewer.md'))
-  for (const [name, lenses] of Object.entries(plan)) {
+  for (const [name, lenses] of Object.entries(chosen)) {
     const list = lenses.map((lens) => `- ./ai-review-context/lenses/${lens}.md\n`).join('')
     fs.writeFileSync(path.join(dir, 'angles', `${name}.md`), `Your angle covers these lenses. Read each file and review from all of them:\n${list}`)
   }
