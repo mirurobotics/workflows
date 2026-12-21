@@ -117,7 +117,6 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha }}
       # design on drafts, the required review once ready.
       PHASE: ${{ github.event.pull_request.draft && 'design' || 'review' }}
-      AI_REVIEW_LIB: ${{ github.workspace }}/ai-review-src/ai-review/lib
     steps:
       # Base branch at the workspace root so Claude's config (CLAUDE.md,
       # .claude/) comes from trusted code; PR head in a subdirectory.
@@ -150,11 +149,7 @@ jobs:
 
       - name: Set status pending
         if: env.PHASE == 'review'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { pending } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
-            await pending({ github, context })
+        uses: ./ai-review-src/ai-review/pending
 
       # A missing or expired token fails the review, rather than quietly
       # reviewing without the skills.
@@ -184,13 +179,7 @@ jobs:
       # so Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { collect } = await import(`${process.env.AI_REVIEW_LIB}/collect.js`)
-            const { plan } = await import(`${process.env.AI_REVIEW_LIB}/plan.js`)
-            const { files, delta } = await collect({ github, context, core, exec })
-            plan({ core, files, delta })
+        uses: ./ai-review-src/ai-review/prepare
 
       # Each phase's tools, turns and output schema are in plan.js. The
       # timeout stays under the job's so Record can still set an error
@@ -218,20 +207,16 @@ jobs:
             --model ${{ inputs.model }}
             --effort ${{ inputs.effort }}
             --add-dir pr-head
-            ${{ steps.prepare.outputs.claude_args }}
+            ${{ steps.prepare.outputs.claude-args }}
 
       # Edits the phase's summary comment and, for the required review,
       # sets the status (ai-review/lib/record.js).
       - name: Record
         if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          RESULT: ${{ steps.claude.outputs.structured_output }}
-          COMMENT_ID: ${{ steps.prepare.outputs.comment_id }}
+        uses: ./ai-review-src/ai-review/record
         with:
-          script: |
-            const { record } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
-            await record({ github, context, core })
+          result: ${{ steps.claude.outputs.structured_output }}
+          comment-id: ${{ steps.prepare.outputs.comment-id }}
 
   # Merge queue: required checks must also report on the queue's merge
   # commit. Its own job, so only it gets statuses: write here.
@@ -244,7 +229,6 @@ jobs:
       statuses: write
     env:
       SHA: ${{ github.event.merge_group.head_sha }}
-      AI_REVIEW_LIB: ${{ github.workspace }}/ai-review-src/ai-review/lib
     steps:
       - name: Checkout AI review prompts and scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,8 +240,4 @@ jobs:
           persist-credentials: false
 
       - name: Set status success
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { queued } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
-            await queued({ github, context })
+        uses: ./ai-review-src/ai-review/queued
