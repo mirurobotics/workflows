@@ -80,7 +80,13 @@ function run (body, { fetchFails = false, status = 404, labels = [], maxChars = 
     }
   }
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, ...(fetchFails ? { body } : { body: 'stale', title: 'stale' }) }) } }
-  const exec = { getExecOutput: async (_, args) => ({ exitCode: 0, stdout: await git(args), stderr: '' }) }
+  const exec = {
+    getExecOutput: async (command, args, { cwd }) => {
+      assert.equal(command, 'git')
+      assert.equal(cwd, 'pr')
+      return { exitCode: 0, stdout: await git(args), stderr: '' }
+    }
+  }
   return check({ github, context, core, exec, prPath: 'pr', maxChars, maxLines, requireLinearIssue, requireTaskLabel }).then(() => out)
 }
 
