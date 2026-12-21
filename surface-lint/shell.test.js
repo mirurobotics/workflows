@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { codeLines, isExempt, main, oversized, selectScripts } from './shell.js'
+import { codeLines, isExempt, main, oversized, selectScripts, UsageError } from './shell.js'
 
 test('selectScripts: keeps every script with no ignores', () => {
   assert.deepEqual(selectScripts(['a.sh', 'b/c.sh'], ''), ['a.sh', 'b/c.sh'])
@@ -28,7 +28,7 @@ test('isExempt: matches a nolint:filelen line, not a mention in code', () => {
 
 test('oversized: fails only over the limit', () => {
   const files = { 'ok.sh': '# note\n\n'.repeat(50) + 'echo\n'.repeat(100), 'big.sh': 'echo\n'.repeat(101) }
-  assert.deepEqual(oversized(['ok.sh', 'big.sh'], (f) => files[f]), [
+  assert.deepEqual(oversized(['ok.sh', 'big.sh'], (file) => files[file]), [
     'big.sh: file is 101 lines (limit 100); port it to Go or Python'
   ])
 })
@@ -59,5 +59,5 @@ test('main: size exits 0 when every script fits', () => {
 })
 
 test('main: rejects an unknown command', () => {
-  assert.throws(() => run(['sizes', 'list'], { list: '' }), /unknown command: sizes/)
+  assert.throws(() => run(['sizes', 'list'], { list: '' }), UsageError)
 })

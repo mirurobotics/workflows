@@ -13,48 +13,48 @@ const COMMIT_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs'
 const CONVENTIONAL_TITLE = new RegExp(`^(${COMMIT_TYPES.join('|')})(\\([^()\\s]+\\))?!?: \\S`)
 const API_TIMEOUT_MS = 30000
 
-function countedText (body) {
-  const text = (body || '').replace(/\r\n/g, '\n').replace(FOOTER, '').replace(/<!--[\s\S]*?-->/g, '')
-  return text.split('\n').filter((line) => !BOILERPLATE.test(line.trim())).join('\n').trim()
-}
-
 async function check ({ github, context, core, git, maxChars, maxLines, requireLinearIssue, requireTaskLabel }) {
-  let pr = context.payload.pull_request
+  let pullRequest = context.payload.pull_request
   let live = true
   try {
     const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
-    pr = (await github.rest.pulls.get({ ...context.repo, pull_number: pr.number, request })).data
+    pullRequest = (await github.rest.pulls.get({ ...context.repo, pull_number: pullRequest.number, request })).data
   } catch (err) {
     live = false
     const hint = [403, 404].includes(err.status) ? ' Grant pull-requests: read so a re-run sees edits.' : ''
     core.warning(`Couldn't read the current PR description (${err.message}); checking the one from the triggering event.${hint}`)
   }
-  const text = countedText(pr.body)
+  const text = countedText(pullRequest.body)
   if (text.startsWith('> **Reference PR')) return core.info('Mikado reference PR, skipping.')
   const recheck = live ? 're-run this job' : 'push a commit to re-check'
-  checkTitle({ core, pr, recheck })
-  if (requireTaskLabel) checkTaskLabel({ core, pr, recheck })
-  if (pr.user.type === 'Bot') return
-  await checkDescription({ github, core, pr, text, recheck, maxChars, requireLinearIssue })
+  checkTitle({ core, pullRequest, recheck })
+  if (requireTaskLabel) checkTaskLabel({ core, pullRequest, recheck })
+  if (pullRequest.user.type === 'Bot') return
+  await checkDescription({ github, core, pullRequest, text, recheck, maxChars, requireLinearIssue })
   if (maxLines > 0) await checkSize({ core, git, maxLines })
 }
 
-function checkTitle ({ core, pr, recheck }) {
-  if (!CONVENTIONAL_TITLE.test(pr.title)) core.setFailed(`PR title isn't a Conventional Commit. Retitle it as \`type(scope)!: summary\`, with scope and \`!\` optional and type one of ${COMMIT_TYPES.join(', ')}, then ${recheck}.`)
+function countedText (body) {
+  const text = (body || '').replace(/\r\n/g, '\n').replace(FOOTER, '').replace(/<!--[\s\S]*?-->/g, '')
+  return text.split('\n').filter((line) => !BOILERPLATE.test(line.trim())).join('\n').trim()
 }
 
-function checkTaskLabel ({ core, pr, recheck }) {
-  if (!PROJECT_ATTRIBUTION.test(pr.body || '') || pr.labels.some((label) => TASK_LABEL.test(label.name))) return
+function checkTitle ({ core, pullRequest, recheck }) {
+  if (!CONVENTIONAL_TITLE.test(pullRequest.title)) core.setFailed(`PR title isn't a Conventional Commit. Retitle it as \`type(scope)!: summary\`, with scope and \`!\` optional and type one of ${COMMIT_TYPES.join(', ')}, then ${recheck}.`)
+}
+
+function checkTaskLabel ({ core, pullRequest, recheck }) {
+  if (!PROJECT_ATTRIBUTION.test(pullRequest.body || '') || pullRequest.labels.some((label) => TASK_LABEL.test(label.name))) return
   core.setFailed(`PR was opened from a Claude project but has no task label. Add a label named \`task: <Claude project name>\`, such as \`task: PR Board\`, then ${recheck}.`)
 }
 
-async function checkDescription ({ github, core, pr, text, recheck, maxChars, requireLinearIssue }) {
+async function checkDescription ({ github, core, pullRequest, text, recheck, maxChars, requireLinearIssue }) {
   const chars = [...text].length
   if (maxChars > 0) core.info(`PR description is ${chars} characters; the limit is ${maxChars}.`)
   if (maxChars > 0 && chars > maxChars) {
     core.setFailed(`PR description is ${chars} characters, not counting HTML comments, bot footers and attribution; the limit is ${maxChars}. Shorten it, then ${recheck}.`)
   }
-  const optedOut = pr.labels.some((label) => label.name === NO_LINEAR_ISSUE_LABEL)
+  const optedOut = pullRequest.labels.some((label) => label.name === NO_LINEAR_ISSUE_LABEL)
   if (requireLinearIssue && !optedOut) {
     const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
     const html = (await github.rest.markdown.render({ text, request })).data

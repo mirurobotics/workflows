@@ -22,11 +22,17 @@ async function markedGenerated (git, paths) {
   for (let start = 0; start < paths.length; start += CHECK_ATTR_BATCH) {
     const batch = paths.slice(start, start + CHECK_ATTR_BATCH)
     const fields = (await git(['check-attr', '-z', 'linguist-generated', '--', ...batch])).split('\0')
-    for (let i = 0; i + 2 < fields.length; i += 3) {
-      if (GENERATED_ATTRIBUTE_VALUES.includes(fields[i + 2])) marked.add(fields[i])
-    }
+    for (const path of generatedPaths(fields)) marked.add(path)
   }
   return marked
+}
+
+function generatedPaths (fields) {
+  const paths = []
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    if (GENERATED_ATTRIBUTE_VALUES.includes(fields[i + 2])) paths.push(fields[i])
+  }
+  return paths
 }
 
 async function hasGeneratedHeader (git, path) {

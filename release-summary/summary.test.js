@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { notesWithoutSummary, readNotes, summaryFromResult, writeSummary } from './summary.js'
+import { notesWithoutSummary, readNotes, SummaryError, summaryFromResult, writeSummary } from './summary.js'
 
 const NOTES = '## Changelog\n### Features\n* feat: a thing\n'
 const SUMMARY_BLOCK = '<!-- release-summary -->\n## Summary\n\n- Adds a thing (#1).\n\n<!-- /release-summary -->\n'
@@ -12,21 +12,17 @@ const context = { repo: { owner: 'o', repo: 'r' } }
 const NEW_RESULT = JSON.stringify({ is_error: false, result: '- Fixes a typo (#2).' })
 const NEW_SUMMARY_BLOCK = SUMMARY_BLOCK.replace('- Adds a thing (#1).', '- Fixes a typo (#2).')
 
-function tempDir () {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'release-summary-'))
-}
-
 function read (body) {
   const out = { info: [], outputs: {}, requests: [] }
   const core = {
-    info: (m) => out.info.push(m),
+    info: (message) => out.info.push(message),
     setOutput: (name, value) => { out.outputs[name] = value }
   }
   const github = {
     rest: {
       repos: {
-        getReleaseByTag: async ({ request, ...params }) => {
-          out.requests.push(params)
+        getReleaseByTag: async (params) => {
+          out.requests.push(withoutRequest(params))
           return { data: { id: 7, body } }
         }
       }
@@ -42,16 +38,26 @@ function write (result, { currentBody = NOTES, updates = [], warnings = [] } = {
   const resultPath = path.join(dir, 'result.json')
   fs.writeFileSync(notesPath, NOTES)
   fs.writeFileSync(resultPath, result)
-  const core = { warning: (m) => warnings.push(m) }
+  const core = { warning: (message) => warnings.push(message) }
   const github = {
     rest: {
       repos: {
         getRelease: async () => ({ data: { id: 7, body: currentBody } }),
-        updateRelease: async ({ request, ...params }) => { updates.push(params) }
+        updateRelease: async (params) => { updates.push(withoutRequest(params)) }
       }
     }
   }
   return writeSummary({ github, context, core, releaseId: 7, notesPath, resultPath }).then(() => updates)
+}
+
+function tempDir () {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'release-summary-'))
+}
+
+function withoutRequest (params) {
+  const rest = { ...params }
+  delete rest.request
+  return rest
 }
 
 test('readNotes: writes the notes and outputs the release ID', async () => {
@@ -111,6 +117,6 @@ test('summaryFromResult: drops summary markers from Claude\'s output', () => {
 
 test('writeSummary: fails with Claude\'s error and leaves the release alone', async () => {
   const updates = []
-  await assert.rejects(write(JSON.stringify({ is_error: true, result: 'Invalid API key' }), { updates }), /Claude couldn't summarize the release: Invalid API key/)
+  await assert.rejects(write(JSON.stringify({ is_error: true, result: 'Invalid API key' }), { updates }), SummaryError)
   assert.deepEqual(updates, [])
 })

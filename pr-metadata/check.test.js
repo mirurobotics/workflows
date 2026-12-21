@@ -47,10 +47,6 @@ test('countedText: handles a missing body', () => {
   assert.equal(countedText(null), '')
 })
 
-function pr (fields) {
-  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
-}
-
 const ISSUE_URL = 'https://linear.app/mirurobotics/issue/ENG-1'
 const LINK = `Closes [ENG-1](${ISSUE_URL})`
 
@@ -63,9 +59,9 @@ const LINK_HTML = rendered(ISSUE_URL, 'ENG-1')
 function run (body, { fetchFails = false, status = 404, labels = [], maxChars = 10, maxLines = 0, git, requireLinearIssue = true, requireTaskLabel = true, html, ...fields } = {}) {
   const out = { info: [], warning: [], failed: [], rendered: [] }
   const core = {
-    info: (m) => out.info.push(m),
-    warning: (m) => out.warning.push(m),
-    setFailed: (m) => out.failed.push(m)
+    info: (message) => out.info.push(message),
+    warning: (message) => out.warning.push(message),
+    setFailed: (message) => out.failed.push(message)
   }
   const github = {
     rest: {
@@ -85,6 +81,10 @@ function run (body, { fetchFails = false, status = 404, labels = [], maxChars = 
   }
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: pr({ ...fields, ...(fetchFails ? { body } : { body: 'stale', title: 'stale' }) }) } }
   return check({ github, context, core, git, maxChars, maxLines, requireLinearIssue, requireTaskLabel }).then(() => out)
+}
+
+function pr (fields) {
+  return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
 test('check: passes at the limit and fails over it, using the live body', async () => {

@@ -4,6 +4,8 @@ const START = '<!-- release-summary -->'
 const END = '<!-- /release-summary -->'
 const API_TIMEOUT_MS = 30000
 
+class SummaryError extends Error {}
+
 async function readNotes ({ github, context, core, tag, notesPath }) {
   const request = { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
   const release = (await github.rest.repos.getReleaseByTag({ ...context.repo, tag, request })).data
@@ -11,13 +13,6 @@ async function readNotes ({ github, context, core, tag, notesPath }) {
   if (!notes.trim()) return core.info(`Release ${tag} has no notes to summarize.`)
   fs.writeFileSync(notesPath, notes)
   core.setOutput('release-id', release.id)
-}
-
-function notesWithoutSummary (body) {
-  const text = body || ''
-  const end = text.indexOf(END)
-  if (!text.startsWith(START) || end === -1) return text
-  return text.slice(end + END.length).trimStart()
 }
 
 async function writeSummary ({ github, context, core, releaseId, notesPath, resultPath }) {
@@ -32,12 +27,19 @@ async function writeSummary ({ github, context, core, releaseId, notesPath, resu
 
 function summaryFromResult (result) {
   const { is_error: isError, result: text } = JSON.parse(result)
-  if (isError) throw new Error(`Claude couldn't summarize the release: ${text}`)
+  if (isError) throw new SummaryError(`summarizing the release failed: ${text}`)
   return text.replaceAll(START, '').replaceAll(END, '').trim()
+}
+
+function notesWithoutSummary (body) {
+  const text = body || ''
+  const end = text.indexOf(END)
+  if (!text.startsWith(START) || end === -1) return text
+  return text.slice(end + END.length).trimStart()
 }
 
 function bodyWithSummary (summary, notes) {
   return `${START}\n## Summary\n\n${summary}\n\n${END}\n${notes}`
 }
 
-export { bodyWithSummary, notesWithoutSummary, readNotes, summaryFromResult, writeSummary }
+export { bodyWithSummary, notesWithoutSummary, readNotes, SummaryError, summaryFromResult, writeSummary }
