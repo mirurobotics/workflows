@@ -1,0 +1,45 @@
+name: PR metadata
+description: >-
+  Internal to Miru. Fails a PR whose title isn't a Conventional Commit, whose description
+  is too long or links no Linear issue, that changes too many lines, or that a Claude
+  project opened without a task label.
+
+inputs:
+  max-chars:
+    description: Max characters in a PR description (0 disables).
+    default: '1000'
+  max-lines:
+    description: Max changed lines in a PR, not counting generated files (0 disables).
+    default: '500'
+  require-linear-issue:
+    description: Fail a PR whose description links no Linear issue.
+    default: 'true'
+  require-task-label:
+    description: Fail a PR opened from a Claude project that has no task label.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout PR
+      if: inputs.max-lines > 0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        path: pr
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Check PR Metadata
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        MAX_CHARS: ${{ inputs.max-chars }}
+        MAX_LINES: ${{ inputs.max-lines }}
+        REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
+        REQUIRE_TASK_LABEL: ${{ inputs.require-task-label }}
+      with:
+        script: |
+          const { gitClient } = await import(`${process.env.ACTION_PATH}/../ai-review/lib/diff.js`)
+          const git = gitClient({ exec, cwd: `${process.env.GITHUB_WORKSPACE}/pr` })
+          const { check } = await import(`${process.env.ACTION_PATH}/check.js`)
+          await check({ github, context, core, git, maxChars: Number(process.env.MAX_CHARS), maxLines: Number(process.env.MAX_LINES), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
