@@ -88,6 +88,11 @@ test('message: compares versions by their link text', () => {
   assert.deepEqual(table.rows[1], row('Version', link('https://example.com/v1.2.3', 'v1.2.3')))
 })
 
+test('message: shows only the link text of the version in the fallback text', () => {
+  const version = 'release [v1.2.3](https://example.com/v1.2.3) with [notes](https://example.com/a|b) and [log]()'
+  assert.equal(build({ version }).payload.text, '[Staging] Success: Backend release v1.2.3 with notes and log')
+})
+
 test('message: adds detail rows after the others', () => {
   const details = 'Infrastructure: 9d0af41\n\n  Terraform :  1 to add, 0 to change  \nMigrations:   '
   const { table, warnings } = build({ details })

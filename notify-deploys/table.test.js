@@ -66,11 +66,6 @@ test('message: keeps brackets that do not form a link as text', () => {
   assert.deepEqual(warnings, [])
 })
 
-test('message: shows only the link text of the version in the fallback text', () => {
-  const version = 'release [v1.2.3](https://example.com/v1.2.3) with [notes](https://example.com/a|b) and [log]()'
-  assert.equal(build({ version }).payload.text, '[Staging] Success: Backend release v1.2.3 with notes and log')
-})
-
 test('message: shortens the table to Slack\'s 10,000-character limit and drops the rows past it, with a warning', () => {
   const { table, warnings } = build({ details: `Plan: ${'x'.repeat(ROOM + 50)}\nAfter: kept out` })
   assert.deepEqual(table.rows, [...ROWS, row('Plan', text('x'.repeat(ROOM - 1) + '…'))])
