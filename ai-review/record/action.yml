@@ -5,7 +5,7 @@ description: >-
 
 inputs:
   result:
-    description: The Claude session's structured output. Empty when Claude failed, which records a failure.
+    description: "The Claude session's structured output. Empty when Claude failed: the review phase then sets an error status, and the design phase fails the step."
     default: ''
   comment-id:
     description: The summary comment to edit, from prepare. Empty on a phase's first round, which creates it.
