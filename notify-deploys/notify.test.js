@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { InputError, main, message, SlackError } from './notify.js'
+import { InputError, main, message, run, SlackError } from './notify.js'
 
 const RUN_URL = 'https://github.com/example/repo/actions/runs/1'
 
@@ -273,6 +273,13 @@ const ENV = {
   GITHUB_REPOSITORY: 'example/repo',
   GITHUB_RUN_ID: '1'
 }
+
+test('run: resolves to 0 and prints nothing when the post succeeds', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const printed = []
+  assert.equal(await run(ENV, (line) => printed.push(line)), 0)
+  assert.deepEqual(printed, [])
+})
 
 test('main: posts the message built from the action inputs to the webhook', async (context) => {
   const fetch = context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
