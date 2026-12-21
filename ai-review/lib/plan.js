@@ -57,6 +57,39 @@ const PHASES = {
 
 const TEST_FILE = /(_tests?|_spec|\.test|\.spec|Tests?)\.|(^|\/)(test_|tests?[./]|__tests__\/|spec\/|testdata\/|conftest\.py$)/
 
+// Sets the prompt and claude_args outputs, copies the lenses, which
+// both phases read, and, for the required review, writes the
+// reviewers' instructions. files and delta come from collect.
+function plan ({ core, files, delta, env = process.env }) {
+  const phase = env.PHASE
+  const dir = path.join(env.GITHUB_WORKSPACE, 'ai-review-context')
+  core.setOutput('prompt', fs.readFileSync(path.join(PROMPTS, PHASES[phase].prompt), 'utf8').replace(/\n$/, ''))
+  core.setOutput('claude_args', claudeArgs(phase))
+  fs.cpSync(path.join(PROMPTS, 'lenses'), path.join(dir, 'lenses'), { recursive: true })
+  if (phase !== 'review') return
+
+  const changed = (list) => list.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+  const total = changed(files)
+  const lines = delta === null ? total : changed(delta.files)
+  const tests = files.some((file) => [file.filename, file.previous_filename].some((name) => name && TEST_FILE.test(name)))
+  core.info(`${total} changed lines, ${lines} to review; test files changed: ${tests}`)
+  const chosen = reviewers({ total, lines, tests })
+  writeReviewers(dir, chosen)
+  core.info(JSON.stringify(chosen))
+}
+
+// The phase's arguments that claude_args adds to the shared ones.
+function claudeArgs (phase) {
+  const config = PHASES[phase]
+  return [
+    `--max-turns ${config.maxTurns}`,
+    ...(config.agents ? [`--agents '${JSON.stringify(config.agents)}'`] : []),
+    `--allowedTools "${config.allowedTools}"`,
+    `--disallowedTools "${config.disallowedTools}"`,
+    `--json-schema '${JSON.stringify(config.schema)}'`
+  ].join('\n')
+}
+
 // Reviewer name -> lenses. The whole PR's size picks the lenses. Up to
 // 100 reviewed lines (the delta's, on later rounds) get one reviewer;
 // more get three. A design reviewer always runs too.
@@ -71,48 +104,13 @@ function reviewers ({ total, lines, tests }) {
   return { correctness: ['correctness', 'contracts'], safety, ...(quality.length ? { quality } : {}), design }
 }
 
-// The phase's arguments that claude_args adds to the shared ones.
-function claudeArgs (phase) {
-  const p = PHASES[phase]
-  return [
-    `--max-turns ${p.maxTurns}`,
-    ...(p.agents ? [`--agents '${JSON.stringify(p.agents)}'`] : []),
-    `--allowedTools "${p.allowedTools}"`,
-    `--disallowedTools "${p.disallowedTools}"`,
-    `--json-schema '${JSON.stringify(p.schema)}'`
-  ].join('\n')
-}
-
-// Copies reviewer.md for the reviewers, and writes each reviewer's
-// angle file listing its lenses.
-function writeReviewers (dir, plan) {
+function writeReviewers (dir, chosen) {
   fs.mkdirSync(path.join(dir, 'angles'), { recursive: true })
   fs.cpSync(path.join(PROMPTS, 'reviewer.md'), path.join(dir, 'reviewer.md'))
-  for (const [name, lenses] of Object.entries(plan)) {
-    const list = lenses.map((l) => `- ./ai-review-context/lenses/${l}.md\n`).join('')
+  for (const [name, lenses] of Object.entries(chosen)) {
+    const list = lenses.map((lens) => `- ./ai-review-context/lenses/${lens}.md\n`).join('')
     fs.writeFileSync(path.join(dir, 'angles', `${name}.md`), `Your angle covers these lenses. Read each file and review from all of them:\n${list}`)
   }
-}
-
-// Sets the prompt and claude_args outputs, copies the lenses, which
-// both phases read, and, for the required review, writes the
-// reviewers' instructions. files and delta come from collect.
-function plan ({ core, files, delta, env = process.env }) {
-  const phase = env.PHASE
-  const dir = path.join(env.GITHUB_WORKSPACE, 'ai-review-context')
-  core.setOutput('prompt', fs.readFileSync(path.join(PROMPTS, PHASES[phase].prompt), 'utf8').replace(/\n$/, ''))
-  core.setOutput('claude_args', claudeArgs(phase))
-  fs.cpSync(path.join(PROMPTS, 'lenses'), path.join(dir, 'lenses'), { recursive: true })
-  if (phase !== 'review') return
-
-  const changed = (list) => list.reduce((n, f) => n + f.additions + f.deletions, 0)
-  const total = changed(files)
-  const lines = delta === null ? total : changed(delta.files)
-  const tests = files.some((f) => [f.filename, f.previous_filename].some((name) => name && TEST_FILE.test(name)))
-  core.info(`${total} changed lines, ${lines} to review; test files changed: ${tests}`)
-  const chosen = reviewers({ total, lines, tests })
-  writeReviewers(dir, chosen)
-  core.info(JSON.stringify(chosen))
 }
 
 export { claudeArgs, PHASES, plan, reviewers }

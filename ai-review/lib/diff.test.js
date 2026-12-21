@@ -7,17 +7,15 @@ import test from 'node:test'
 
 import { capFileDiffs, changes, isAncestor, mergeBase, parseNumstat } from './diff.js'
 
-// A repo with a base commit and a head commit that touches every kind of
-// file change. Returns a git runner for it and both SHAs.
 function repoWithChanges () {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diff-'))
   const run = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   run('init', '-q')
   run('config', 'user.email', 't@example.com')
   run('config', 'user.name', 'T')
-  const write = (f, content) => {
-    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true })
-    fs.writeFileSync(path.join(dir, f), content)
+  const write = (file, content) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    fs.writeFileSync(path.join(dir, file), content)
   }
   write('keep.txt', 'a\nb\n')
   write('gone.txt', 'bye\n')
@@ -33,7 +31,6 @@ function repoWithChanges () {
   run('mv', 'old-name.txt', 'new-name.txt')
   write('image.bin', Buffer.from([0, 1, 2, 0, 255]))
   write('big.txt', 'x'.repeat(100) + '\n'.repeat(1) + ('y'.repeat(99) + '\n').repeat(6000))
-  // The head tries to hide a change by marking the file binary.
   write('.gitattributes', 'hidden.txt -diff\n')
   write('hidden.txt', 'secret: new\n')
   run('add', '-A')
@@ -55,13 +52,11 @@ test('changes diffs every kind of file change with real headers', async () => {
   assert.match(diff, /^diff --git a\/gone\.txt b\/gone\.txt\ndeleted file mode 100644\n/m)
   assert.match(diff, /^rename from old-name\.txt\nrename to new-name\.txt\n/m)
   assert.match(diff, /^Binary files \/dev\/null and b\/image\.bin differ\n/m)
-  // Attributes come from the base, so the head's -diff doesn't hide it.
   assert.match(diff, /^-secret: old\n\+secret: new\n/m)
-  // The oversized file keeps its header and loses its body.
   assert.match(diff, /^diff --git a\/big\.txt b\/big\.txt\nnew file mode 100644\n(?:.*\n){3}\(diff over 500 KB left out; compare the file yourself if it matters\)\n/m)
   assert.ok(Buffer.byteLength(diff) < 100 * 1024)
 
-  const byName = Object.fromEntries(files.map((f) => [f.filename, f]))
+  const byName = Object.fromEntries(files.map((file) => [file.filename, file]))
   assert.deepEqual(byName['keep.txt'], { filename: 'keep.txt', additions: 1, deletions: 1 })
   assert.deepEqual(byName['new-name.txt'], { filename: 'new-name.txt', previous_filename: 'old-name.txt', additions: 0, deletions: 0 })
   assert.deepEqual(byName['image.bin'], { filename: 'image.bin', additions: 0, deletions: 0 })
@@ -71,7 +66,6 @@ test('changes diffs every kind of file change with real headers', async () => {
 })
 
 test('changes with the head\'s attributes would hide the change', async () => {
-  // Shows what attrs guards against.
   const { git, base, head } = await repoWithChanges()
   const { diff } = await changes(git, { from: base, to: head, attrs: head })
   assert.match(diff, /^Binary files a\/hidden\.txt and b\/hidden\.txt differ\n/m)

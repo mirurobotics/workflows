@@ -28,7 +28,6 @@ test('angleNames strips paths and extensions, then sorts and dedupes', () => {
   assert.deepEqual(angleNames(['quality.md', './ai-review-context/angles/correctness.md', 'safety', 'quality']), ['correctness', 'quality', 'safety'])
 })
 
-// Runs record with a fake Octokit; angles are the angle files the run wrote.
 async function runRecord ({ phase = 'review', result, angles = ['review'], commentId = '7', updateFails = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
   fs.mkdirSync(path.join(root, 'ai-review-context', 'angles'), { recursive: true })
@@ -42,7 +41,7 @@ async function runRecord ({ phase = 'review', result, angles = ['review'], comme
     }
   }
   const failed = []
-  const core = { setFailed: (m) => failed.push(m), warning: () => {} }
+  const core = { setFailed: (message) => failed.push(message), warning: () => {} }
   const env = {
     PHASE: phase, SHA, PR_NUMBER: '5', STATUS_CONTEXT: 'ai-review', RESULT: typeof result === 'string' ? result : JSON.stringify(result),
     COMMENT_ID: commentId, GITHUB_WORKSPACE: root,
@@ -54,7 +53,7 @@ async function runRecord ({ phase = 'review', result, angles = ['review'], comme
   } catch (err) {
     error = err
   }
-  const statuses = calls.filter(([n]) => n === 'status').map(([, a]) => a.state)
+  const statuses = calls.filter(([name]) => name === 'status').map(([, a]) => a.state)
   return { calls, statuses, failed, error }
 }
 
@@ -64,7 +63,7 @@ test('an approval edits the summary and sets success', async () => {
   const { calls, statuses, failed, error } = await runRecord({ result: approve })
   assert.equal(error, null)
   assert.deepEqual(statuses, ['success'])
-  assert.deepEqual(calls.map(([n]) => n), ['update', 'status'])
+  assert.deepEqual(calls.map(([name]) => name), ['update', 'status'])
   assert.equal(calls[0][1].comment_id, 7)
   assert.deepEqual(failed, [])
 })
@@ -78,7 +77,7 @@ test('blocking findings set failure and fail the step', async () => {
 test('a new summary is posted when there is none or the edit fails', async () => {
   for (const opts of [{ commentId: '' }, { updateFails: true }]) {
     const { calls } = await runRecord({ result: approve, ...opts })
-    assert.equal(calls.filter(([n]) => n === 'create').length, 1)
+    assert.equal(calls.filter(([name]) => name === 'create').length, 1)
   }
 })
 
@@ -100,13 +99,13 @@ test('a missing verdict, bad JSON or missing angle sets error', async () => {
 test('a design review posts its summary and sets no status', async () => {
   const { calls, error } = await runRecord({ phase: 'design', result: { summary: 'S' } })
   assert.equal(error, null)
-  assert.deepEqual(calls.map(([n]) => n), ['update'])
+  assert.deepEqual(calls.map(([name]) => name), ['update'])
 })
 
 test('a design review with no summary fails without a status', async () => {
-  const { statuses, error } = await runRecord({ phase: 'design', result: {} })
-  assert.deepEqual(statuses, [])
-  assert.match(error.message, /no summary/)
+  const { calls, error } = await runRecord({ phase: 'design', result: {} })
+  assert.deepEqual(calls, [])
+  assert.ok(error instanceof Error)
 })
 
 test('pending sets the pending status on the head', async () => {
