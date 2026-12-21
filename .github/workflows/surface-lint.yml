@@ -21,14 +21,13 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      # yamllint disable rule:line-length
       - name: Lint YAML
         uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c # v3.1.1
         with:
           file_or_dir: .
           config_file: .yamllint.yml
 
-      - name: Checkout Shell Lint Script
+      - name: Checkout Surface Lint Action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -38,40 +37,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Install shellcheck, shfmt and actionlint
-        env:
-          SHELLCHECK_VERSION: v0.11.0
-          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
-          SHFMT_VERSION: v3.12.0
-          ACTIONLINT_VERSION: 1.7.12
-          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL -o "$RUNNER_TEMP/shellcheck.tar.xz" "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
-          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum --check
-          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP/bin" --strip-components=1 "shellcheck-$SHELLCHECK_VERSION/shellcheck"
-          GOBIN="$RUNNER_TEMP/bin" go install "mvdan.cc/sh/v3/cmd/shfmt@$SHFMT_VERSION"
-          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v$ACTIONLINT_VERSION/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/bin" actionlint
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Find Shell Scripts
-        env:
-          SHELL_IGNORE: ${{ inputs.shell-ignore }}
-        run: |
-          shfmt -f . > "$RUNNER_TEMP/all-shell-scripts"
-          node surface-lint-src/surface-lint/main.js select "$RUNNER_TEMP/all-shell-scripts" "$SHELL_IGNORE surface-lint-src" > "$RUNNER_TEMP/shell-scripts"
-
-      - name: Lint Shell Scripts
-        run: xargs -r -d '\n' shellcheck < "$RUNNER_TEMP/shell-scripts"
-
-      - name: Lint Shell Script Formatting
-        run: |
-          xargs -r -d '\n' shfmt -d -i 4 -ci < "$RUNNER_TEMP/shell-scripts" || { echo "fix: shfmt -w -i 4 -ci <file>"; exit 1; }
-
-      - name: Lint Shell Script Size
-        run: node surface-lint-src/surface-lint/main.js size "$RUNNER_TEMP/shell-scripts"
-
-      - name: Lint GitHub Actions Workflows
-        run: actionlint
+      - name: Lint Shell Scripts and Workflows
+        uses: ./surface-lint-src/surface-lint
+        with:
+          shell-ignore: ${{ inputs.shell-ignore }} surface-lint-src
