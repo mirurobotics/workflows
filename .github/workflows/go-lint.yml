@@ -52,8 +52,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GOLANGCI_LINT_CACHE }}
-          key: golangci-lint-${{ runner.os }}-${{ github.sha }}
-          restore-keys: golangci-lint-${{ runner.os }}-
+          # yamllint disable-line rule:line-length
+          key: golangci-lint-${{ runner.os }}-${{ inputs.working-directory }}-${{ github.sha }}
+          # yamllint disable-line rule:line-length
+          restore-keys: golangci-lint-${{ runner.os }}-${{ inputs.working-directory }}-
 
       - name: Configure Git for Go Modules
         if: env.HAS_SUBMODULES_TOKEN == 'true'
