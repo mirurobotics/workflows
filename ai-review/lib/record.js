@@ -91,7 +91,6 @@ function parseResult(text) {
   }
 }
 
-// Bare angle names, sorted and deduplicated, from files or replies.
 function checkAngles(env, angles) {
   const dir = path.join(env.GITHUB_WORKSPACE, "ai-review-context", "angles");
   const want = angleNames(
@@ -106,6 +105,7 @@ function checkAngles(env, angles) {
     );
 }
 
+// Bare angle names, sorted and deduplicated, from files or replies.
 const angleNames = (names) =>
   [
     ...new Set(
