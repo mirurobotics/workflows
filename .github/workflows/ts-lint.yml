@@ -7,8 +7,12 @@ on:
         description: "Runner label"
         type: string
         default: "ubuntu-latest"
+      working-directory:
+        description: "Directory holding the Node project to lint"
+        type: string
+        default: "."
       node-version-file:
-        description: "File that setup-node reads the Node version from"
+        description: "Node version file, relative to working-directory"
         type: string
         default: ".node-version"
 
@@ -17,6 +21,9 @@ jobs:
     timeout-minutes: 10
     name: ts-lint
     runs-on: ${{ inputs.runs-on }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,8 +34,11 @@ jobs:
         # yamllint disable-line rule:line-length
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: ${{ inputs.node-version-file }}
+          # yamllint disable-line rule:line-length
+          node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
           cache: npm
+          # yamllint disable-line rule:line-length
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
       - name: Install Dependencies
         run: npm ci

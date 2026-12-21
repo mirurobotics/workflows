@@ -7,6 +7,10 @@ on:
         description: "Runner label"
         type: string
         default: "ubuntu-latest"
+      working-directory:
+        description: "Directory holding the Go module to test"
+        type: string
+        default: "."
       windows-runs-on:
         description: "Windows runner label for a go test job; empty skips it"
         type: string
@@ -29,6 +33,9 @@ jobs:
     timeout-minutes: 10
     name: go-test
     runs-on: ${{ inputs.runs-on }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     env:
       HAS_SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN != '' }}
     steps:
@@ -41,7 +48,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: ./go.mod
+          go-version-file: ${{ inputs.working-directory }}/go.mod
+          cache-dependency-path: ${{ inputs.working-directory }}/go.sum
 
       - name: Configure Git for Go Modules
         if: env.HAS_SUBMODULES_TOKEN == 'true'
@@ -66,6 +74,9 @@ jobs:
     timeout-minutes: 30
     name: go-windows-test
     runs-on: ${{ inputs.windows-runs-on }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     env:
       HAS_SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN != '' }}
     steps:
@@ -78,7 +89,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: ./go.mod
+          go-version-file: ${{ inputs.working-directory }}/go.mod
+          cache-dependency-path: ${{ inputs.working-directory }}/go.sum
 
       - name: Configure Git for Go Modules
         if: env.HAS_SUBMODULES_TOKEN == 'true'

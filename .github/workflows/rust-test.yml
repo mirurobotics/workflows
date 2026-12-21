@@ -7,6 +7,10 @@ on:
         description: "Runner label"
         type: string
         default: "ubuntu-latest"
+      working-directory:
+        description: "Directory holding the Cargo workspace to test"
+        type: string
+        default: "."
       rusttools-rev:
         description: "rusttools commit to install lint-imports from"
         type: string
@@ -17,6 +21,9 @@ jobs:
     timeout-minutes: 10
     name: rust-test
     runs-on: ${{ inputs.runs-on }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +38,8 @@ jobs:
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ${{ inputs.working-directory }} -> target
 
       - name: Install cargo-llvm-cov
         # yamllint disable-line rule:line-length
