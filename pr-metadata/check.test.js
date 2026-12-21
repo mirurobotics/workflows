@@ -5,7 +5,6 @@ import { countedText } from './check.js'
 import { LINK, LINK_HTML, NO_OTHER_CHECKS, run } from './fixtures.js'
 
 const ATTRIBUTION = '<!-- claude-projects-attribution: {"github_login":"x"} -->\n'
-const NO_OTHER_CHECKS = { maxChars: 0, requireLinearIssue: false }
 
 test('countedText: drops attribution, comments and footers', () => {
   const body = [
