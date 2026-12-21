@@ -1,3 +1,3 @@
 import { run } from './notify.js'
 
-run(process.env)
+process.exitCode = await run(process.env, console.log)

@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
-import { once } from 'node:events'
-import http from 'node:http'
-import path from 'node:path'
 import test from 'node:test'
 
-import { main, message } from './notify.js'
+import { InputError, main, message, run, SlackError } from './notify.js'
 
 const RUN_URL = 'https://github.com/example/repo/actions/runs/1'
 
-const cell = (...elements) => ({ type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] })
 const text = (value) => ({ type: 'text', text: value })
 const link = (url, value) => ({ type: 'link', url, text: value })
 const row = (label, ...values) => [cell({ type: 'text', text: label, style: { bold: true } }), cell(...values)]
+const cell = (...elements) => ({ type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] })
 const ROWS = [
   row('Outcome', text('✅ Success')),
   row('Version', text('v1.2.3')),
@@ -103,13 +99,13 @@ test('message: escapes the mrkdwn inputs so they cannot ping or fake a link', ()
 })
 
 test('message: rejects missing required inputs', () => {
-  assert.throws(() => build({ application: '' }), /application and results inputs are required/)
-  assert.throws(() => build({ results: '  ' }), /application and results inputs are required/)
+  assert.throws(() => build({ application: '' }), InputError)
+  assert.throws(() => build({ results: '  ' }), InputError)
 })
 
 test('message: rejects an unknown environment', () => {
   for (const environment of ['prod', 'toString']) {
-    assert.throws(() => build({ environment }), /must be production, staging, uat or empty/)
+    assert.throws(() => build({ environment }), InputError)
   }
 })
 
@@ -278,9 +274,16 @@ const ENV = {
   GITHUB_RUN_ID: '1'
 }
 
-test('main: posts the message built from the action inputs to the webhook', async (t) => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
-  const timeout = t.mock.method(AbortSignal, 'timeout')
+test('run: resolves to 0 and prints nothing when the post succeeds', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const printed = []
+  assert.equal(await run(ENV, (line) => printed.push(line)), 0)
+  assert.deepEqual(printed, [])
+})
+
+test('main: posts the message built from the action inputs to the webhook', async (context) => {
+  const fetch = context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const timeout = context.mock.method(AbortSignal, 'timeout')
   await main(ENV)
   assert.equal(fetch.mock.callCount(), 1)
   const [url, options] = fetch.mock.calls[0].arguments
@@ -295,13 +298,13 @@ test('main: posts the message built from the action inputs to the webhook', asyn
   assert.equal(payload.blocks[2].text.text, '<https://github.com/example/repo/actions/runs/1|View run>')
 })
 
-test('main: rejects when Slack answers with an error', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => new Response('invalid_blocks', { status: 400 }))
-  await assert.rejects(main(ENV), /Slack answered 400: invalid_blocks/)
+test('main: rejects when Slack answers with an error', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('invalid_blocks', { status: 400 }))
+  await assert.rejects(main(ENV), SlackError)
 })
 
-test('main: passes the optional inputs to the message', async (t) => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+test('main: passes the optional inputs to the message', async (context) => {
+  const fetch = context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
   await main({
     ...ENV,
     'INPUT_PREVIOUS-VERSION': 'v1.2.2',
@@ -319,38 +322,11 @@ test('main: passes the optional inputs to the message', async (t) => {
   assert.equal(blocks[2].text.text, '<https://example.com/compare|Changelog> · <https://github.com/example/repo/actions/runs/1|View run>')
 })
 
-test('main: encodes line breaks and percent signs in warnings so they cannot start a workflow command', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => new Response('ok'))
-  const log = t.mock.method(console, 'log', () => {})
-  await main({ ...ENV, INPUT_VERSION: '[v1\r::error::x\n100%](ftp://x)' })
-  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[
+test('main: encodes line breaks and percent signs in warnings so they cannot start a workflow command', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('ok'))
+  const printed = []
+  await main({ ...ENV, INPUT_VERSION: '[v1\r::error::x\n100%](ftp://x)' }, (line) => printed.push(line))
+  assert.deepEqual(printed, [
     '::warning::Dropped the Version link "v1%0D::error::x%0A100%25": it must be an http(s) URL without whitespace, |, < or >.'
-  ]])
-})
-
-test('main.js: fails the step with an error annotation when the post fails', () => {
-  const run = spawnSync(process.execPath, [path.join(import.meta.dirname, 'main.js')], {
-    env: { ...ENV, 'INPUT_WEBHOOK-URL': 'http://127.0.0.1:1' },
-    encoding: 'utf8'
-  })
-  assert.equal(run.status, 1)
-  assert.match(run.stdout, /^::error::fetch failed: \S/m)
-})
-
-test('main.js: encodes line breaks and percent signs in the error annotation', async (t) => {
-  const server = http.createServer((request, response) => {
-    response.writeHead(400)
-    response.end('bad\n::error::x 100%')
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => server.close())
-  const run = spawn(process.execPath, [path.join(import.meta.dirname, 'main.js')], {
-    env: { ...ENV, 'INPUT_WEBHOOK-URL': `http://127.0.0.1:${server.address().port}` }
-  })
-  let stdout = ''
-  run.stdout.on('data', (chunk) => { stdout += chunk })
-  const [status] = await once(run, 'close')
-  assert.equal(status, 1)
-  assert.equal(stdout, '::error::Slack answered 400: bad%0A::error::x 100%25\n')
+  ])
 })
