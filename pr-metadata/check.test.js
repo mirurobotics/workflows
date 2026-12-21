@@ -107,24 +107,27 @@ function run(
       }),
     },
   };
-  const exec = {
-    getExecOutput: async (command, args, { cwd }) => {
-      assert.equal(command, "git");
-      assert.equal(cwd, "pr");
-      return { exitCode: 0, stdout: await git(args), stderr: "" };
-    },
-  };
   return check({
     github,
     context,
     core,
-    exec,
+    exec: fakeExec(git),
     prPath: "pr",
     maxChars,
     maxLines,
     requireLinearIssue,
     requireTaskLabel,
   }).then(() => out);
+}
+
+function fakeExec(git) {
+  return {
+    getExecOutput: async (command, args, { cwd }) => {
+      assert.equal(command, "git");
+      assert.equal(cwd, "pr");
+      return { exitCode: 0, stdout: await git(args), stderr: "" };
+    },
+  };
 }
 
 function pr(fields) {
