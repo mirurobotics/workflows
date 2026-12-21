@@ -42,7 +42,7 @@ jobs:
       group: pr-metadata-${{ github.repository }}-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - name: Checkout Check Script
+      - name: Checkout PR Metadata Action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -53,25 +53,10 @@ jobs:
             ai-review/lib
           persist-credentials: false
 
-      - name: Checkout PR
-        if: inputs.max-lines > 0
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: pr
-          fetch-depth: 2
-          persist-credentials: false
-
       - name: Check PR Metadata
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          MAX_CHARS: ${{ inputs.max-chars }}
-          MAX_LINES: ${{ inputs.max-lines }}
-          REQUIRE_LINEAR_ISSUE: ${{ inputs.require-linear-issue }}
-          REQUIRE_TASK_LABEL: ${{ inputs.require-task-label }}
+        uses: ./pr-metadata-src/pr-metadata
         with:
-          script: |
-            const src = `${process.env.GITHUB_WORKSPACE}/pr-metadata-src`
-            const { gitClient } = await import(`${src}/ai-review/lib/diff.js`)
-            const git = gitClient({ exec, cwd: `${process.env.GITHUB_WORKSPACE}/pr` })
-            const { check } = await import(`${src}/pr-metadata/check.js`)
-            await check({ github, context, core, git, maxChars: Number(process.env.MAX_CHARS), maxLines: Number(process.env.MAX_LINES), requireLinearIssue: process.env.REQUIRE_LINEAR_ISSUE === 'true', requireTaskLabel: process.env.REQUIRE_TASK_LABEL === 'true' })
+          max-chars: ${{ inputs.max-chars }}
+          max-lines: ${{ inputs.max-lines }}
+          require-linear-issue: ${{ inputs.require-linear-issue }}
+          require-task-label: ${{ inputs.require-task-label }}
