@@ -1,10 +1,11 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const { spawn, spawnSync } = require('node:child_process')
-const http = require('node:http')
-const { once } = require('node:events')
-const path = require('node:path')
-const { message, main } = require('./notify.js')
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import path from 'node:path'
+import test from 'node:test'
+
+import { main, message } from './notify.js'
 
 const RUN_URL = 'https://github.com/example/repo/actions/runs/1'
 
@@ -327,8 +328,8 @@ test('main: encodes line breaks and percent signs in warnings so they cannot sta
   ]])
 })
 
-test('notify.js: fails the step with an error annotation when the post fails', () => {
-  const run = spawnSync(process.execPath, [path.join(__dirname, 'notify.js')], {
+test('main.js: fails the step with an error annotation when the post fails', () => {
+  const run = spawnSync(process.execPath, [path.join(import.meta.dirname, 'main.js')], {
     env: { ...ENV, 'INPUT_WEBHOOK-URL': 'http://127.0.0.1:1' },
     encoding: 'utf8'
   })
@@ -336,7 +337,7 @@ test('notify.js: fails the step with an error annotation when the post fails', (
   assert.match(run.stdout, /^::error::fetch failed: \S/m)
 })
 
-test('notify.js: encodes line breaks and percent signs in the error annotation', async (t) => {
+test('main.js: encodes line breaks and percent signs in the error annotation', async (t) => {
   const server = http.createServer((request, response) => {
     response.writeHead(400)
     response.end('bad\n::error::x 100%')
@@ -344,7 +345,7 @@ test('notify.js: encodes line breaks and percent signs in the error annotation',
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const run = spawn(process.execPath, [path.join(__dirname, 'notify.js')], {
+  const run = spawn(process.execPath, [path.join(import.meta.dirname, 'main.js')], {
     env: { ...ENV, 'INPUT_WEBHOOK-URL': `http://127.0.0.1:${server.address().port}` }
   })
   let stdout = ''

@@ -1,9 +1,10 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('fs')
-const os = require('os')
-const path = require('path')
-const { record, pending, queued, designBody, verdictBody, angleNames } = require('./record.js')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { angleNames, designBody, pending, queued, record, verdictBody } from './record.js'
 
 const SHA = 'f'.repeat(40)
 const URL = 'https://github.com/o/r/actions/runs/1'

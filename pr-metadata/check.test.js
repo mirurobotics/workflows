@@ -1,6 +1,7 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const { countedText, check } = require('./check.js')
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { check, countedText } from './check.js'
 
 test('countedText: drops attribution, comments and footers', () => {
   const body = [

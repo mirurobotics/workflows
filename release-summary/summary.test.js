@@ -1,9 +1,10 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('fs')
-const os = require('os')
-const path = require('path')
-const { readNotes, notesWithoutSummary, writeSummary, summaryFromResult } = require('./summary.js')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { notesWithoutSummary, readNotes, summaryFromResult, writeSummary } from './summary.js'
 
 const NOTES = '## Changelog\n### Features\n* feat: a thing\n'
 const SUMMARY_BLOCK = '<!-- release-summary -->\n## Summary\n\n- Adds a thing (#1).\n\n<!-- /release-summary -->\n'

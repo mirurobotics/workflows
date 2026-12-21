@@ -167,11 +167,4 @@ async function main (env) {
   await post(input('webhook-url'), payload)
 }
 
-if (require.main === module) {
-  main(process.env).catch((err) => {
-    console.log(workflowCommand('error', err.cause ? `${err.message}: ${err.cause.message || err.cause.code}` : err.message))
-    process.exitCode = 1
-  })
-}
-
-module.exports = { message, main }
+export { main, message, workflowCommand }

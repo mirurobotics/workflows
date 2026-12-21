@@ -1,4 +1,4 @@
-const { parseNumstat } = require('../ai-review/lib/diff.js')
+import { parseNumstat } from '../ai-review/lib/diff.js'
 
 const GO_GENERATED_HEADER = /^\/\/ Code generated .* DO NOT EDIT\.$/
 const LEADING_COMMENT = /^\s*(\/\/[^\n]*|\/\*[\s\S]*?\*\/)/
@@ -44,4 +44,4 @@ async function blob (git, path) {
     .catch(() => '')
 }
 
-module.exports = { changedLines }
+export { changedLines }

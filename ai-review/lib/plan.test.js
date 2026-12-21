@@ -1,9 +1,10 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('fs')
-const os = require('os')
-const path = require('path')
-const { plan, reviewers, claudeArgs, PHASES } = require('./plan.js')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { claudeArgs, PHASES, plan, reviewers } from './plan.js'
 
 const design = ['design']
 
@@ -51,7 +52,7 @@ const file = (filename, lines, over = {}) => ({ filename, additions: lines, dele
 
 test('plan writes the reviewers\' instructions for the required review', () => {
   const { outputs, read } = runPlan('review', [file('src/a.go', 60), file('src/a_test.go', 10)])
-  assert.equal(outputs.prompt, fs.readFileSync(path.join(__dirname, '..', 'prompts', 'review.md'), 'utf8').replace(/\n$/, ''))
+  assert.equal(outputs.prompt, fs.readFileSync(path.join(import.meta.dirname, '..', 'prompts', 'review.md'), 'utf8').replace(/\n$/, ''))
   assert.equal(outputs.claude_args, claudeArgs('review'))
   assert.equal(read('angles/review.md'), [
     'Your angle covers these lenses. Read each file and review from all of them:',
@@ -74,5 +75,5 @@ test('plan writes no reviewers for a design review', () => {
   assert.equal(outputs.claude_args, claudeArgs('design'))
   assert.equal(read('angles/review.md'), null)
   assert.ok(read('lenses/design.md'))
-  assert.equal(outputs.prompt, fs.readFileSync(path.join(__dirname, '..', 'prompts', 'design.md'), 'utf8').replace(/\n$/, ''))
+  assert.equal(outputs.prompt, fs.readFileSync(path.join(import.meta.dirname, '..', 'prompts', 'design.md'), 'utf8').replace(/\n$/, ''))
 })

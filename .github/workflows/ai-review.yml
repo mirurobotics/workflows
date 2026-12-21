@@ -153,7 +153,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            await require(`${process.env.AI_REVIEW_LIB}/record.js`).pending({ github, context })
+            const { pending } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
+            await pending({ github, context })
 
       # A missing or expired token fails the review, rather than quietly
       # reviewing without the skills.
@@ -186,8 +187,10 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { files, delta } = await require(`${process.env.AI_REVIEW_LIB}/collect.js`).collect({ github, context, core, exec })
-            require(`${process.env.AI_REVIEW_LIB}/plan.js`).plan({ core, files, delta })
+            const { collect } = await import(`${process.env.AI_REVIEW_LIB}/collect.js`)
+            const { plan } = await import(`${process.env.AI_REVIEW_LIB}/plan.js`)
+            const { files, delta } = await collect({ github, context, core, exec })
+            plan({ core, files, delta })
 
       # Each phase's tools, turns and output schema are in plan.js. The
       # timeout stays under the job's so Record can still set an error
@@ -227,7 +230,8 @@ jobs:
           COMMENT_ID: ${{ steps.prepare.outputs.comment_id }}
         with:
           script: |
-            await require(`${process.env.AI_REVIEW_LIB}/record.js`).record({ github, context, core })
+            const { record } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
+            await record({ github, context, core })
 
   # Merge queue: required checks must also report on the queue's merge
   # commit. Its own job, so only it gets statuses: write here.
@@ -255,4 +259,5 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            await require(`${process.env.AI_REVIEW_LIB}/record.js`).queued({ github, context })
+            const { queued } = await import(`${process.env.AI_REVIEW_LIB}/record.js`)
+            await queued({ github, context })

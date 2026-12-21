@@ -1,9 +1,10 @@
 // Records a review round: the summary comment for both phases, and the
 // commit status for the required review.
 
-const fs = require('fs')
-const path = require('path')
-const { summaryPrefix, shaMarker } = require('./summary.js')
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { shaMarker, summaryPrefix } from './summary.js'
 
 const DESIGN_FOOTER = 'Advisory: design comments don\'t block a draft. Each push to the draft gets a new design review; once the PR is ready, the required review blocks on high-severity design findings.'
 
@@ -92,4 +93,4 @@ async function record ({ github, context, core, env = process.env }) {
   }
 }
 
-module.exports = { pending, queued, record, designBody, verdictBody, angleNames }
+export { angleNames, designBody, pending, queued, record, verdictBody }

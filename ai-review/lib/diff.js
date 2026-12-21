@@ -69,4 +69,4 @@ async function isAncestor (git, a, b) {
   }
 }
 
-module.exports = { gitClient, changes, mergeBase, isAncestor, parseNumstat, capFileDiffs }
+export { capFileDiffs, changes, gitClient, isAncestor, mergeBase, parseNumstat }

@@ -54,7 +54,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).readNotes({ github, context, core, tag: process.env.TAG, notesPath: process.env.NOTES })
+            const { readNotes } = await import(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`)
+            await readNotes({ github, context, core, tag: process.env.TAG, notesPath: process.env.NOTES })
 
       - name: Summarize the release notes
         if: steps.notes.outputs.release-id != ''
@@ -75,4 +76,5 @@ jobs:
           RELEASE_ID: ${{ steps.notes.outputs.release-id }}
         with:
           script: |
-            await require(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`).writeSummary({ github, context, core, releaseId: Number(process.env.RELEASE_ID), notesPath: process.env.NOTES, resultPath: process.env.RESULT })
+            const { writeSummary } = await import(`${process.env.RELEASE_SUMMARY_LIB}/summary.js`)
+            await writeSummary({ github, context, core, releaseId: Number(process.env.RELEASE_ID), notesPath: process.env.NOTES, resultPath: process.env.RESULT })

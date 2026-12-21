@@ -1,10 +1,11 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const { execFileSync } = require('child_process')
-const fs = require('fs')
-const os = require('os')
-const path = require('path')
-const { changes, mergeBase, isAncestor, parseNumstat, capFileDiffs } = require('./diff.js')
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+import { capFileDiffs, changes, isAncestor, mergeBase, parseNumstat } from './diff.js'
 
 // A repo with a base commit and a head commit that touches every kind of
 // file change. Returns a git runner for it and both SHAs.
