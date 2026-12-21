@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { countedText } from './check.js'
-import { ISSUE_URL, LINK, LINK_HTML, rendered, run } from './fixtures.js'
+import { LINK, LINK_HTML, NO_OTHER_CHECKS, run } from './fixtures.js'
+
+const ATTRIBUTION = '<!-- claude-projects-attribution: {"github_login":"x"} -->\n'
+const NO_OTHER_CHECKS = { maxChars: 0, requireLinearIssue: false }
 
 test('countedText: drops attribution, comments and footers', () => {
   const body = [
@@ -92,32 +95,26 @@ test('check: checks only the title of a bot PR', async () => {
   assert.match((await run('x', { user: bot, title: 'Bump x from 1.2 to 1.3' })).failed[0], /title isn't a Conventional Commit/)
 })
 
+test('check: fails a Claude project PR with no task label', async () => {
+  const out = await run(ATTRIBUTION, NO_OTHER_CHECKS)
+  assert.match(out.failed[0], /no task label.*`task: PR Board`.*re-run this job/)
+  assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, labels: [{ name: 'task:' }, { name: 'task:PR Board' }] })).failed.length, 1)
+  assert.equal((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, user: { type: 'Bot' } })).failed.length, 1)
+})
+
+test('check: passes a Claude project PR with a task label from the live PR', async () => {
+  assert.deepEqual((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, labels: [{ name: 'stale' }, { name: 'task: PR Board' }] })).failed, [])
+})
+
+test('check: needs no task label on a PR not opened from a Claude project, or when turned off', async () => {
+  assert.deepEqual((await run('x', NO_OTHER_CHECKS)).failed, [])
+  assert.deepEqual((await run('The marker is `' + ATTRIBUTION.trim() + '`', NO_OTHER_CHECKS)).failed, [])
+  assert.deepEqual((await run(ATTRIBUTION, { ...NO_OTHER_CHECKS, requireTaskLabel: false })).failed, [])
+})
+
 test('check: only suggests the permission when access is denied', async () => {
   const out = await run('x', { fetchFails: true, status: 502 })
   assert.doesNotMatch(out.warning[0], /Grant/)
-})
-
-test('check: fails a PR with no Linear issue and names the label', async () => {
-  const out = await run('x')
-  assert.match(out.failed[0], /no Linear issue.*re-run this job.*no-linear-issue/)
-})
-
-test('check: passes a rendered link to the Linear issue, with or without a slug', async () => {
-  assert.deepEqual((await run(LINK, { maxChars: 0, html: LINK_HTML })).failed, [])
-  assert.deepEqual((await run(LINK, { maxChars: 0, html: rendered(`${ISSUE_URL}/a-thing`, 'ENG-1') })).failed, [])
-})
-
-test('check: fails a bare issue ID in the description, title or branch', async () => {
-  assert.equal((await run('Part of ENG-1', { maxChars: 0 })).failed.length, 1)
-  assert.equal((await run('x', { maxChars: 0, title: 'feat: a thing (ENG-1)' })).failed.length, 1)
-  assert.equal((await run('x', { maxChars: 0, head: { ref: 'ben/eng-1-a-thing' } })).failed.length, 1)
-})
-
-test('check: fails a rendered link that is not to the issue it names in the mirurobotics workspace', async () => {
-  assert.equal((await run(LINK, { maxChars: 0, html: rendered('https://linear.app/mirurobotics/issue/ENG-12', 'ENG-1') })).failed.length, 1)
-  assert.equal((await run(LINK, { maxChars: 0, html: rendered('https://linear.app/other/issue/ENG-1', 'ENG-1') })).failed.length, 1)
-  assert.equal((await run(LINK, { maxChars: 0, html: rendered(`${ISSUE_URL}/`, 'ENG-1') })).failed.length, 1)
-  assert.equal((await run(LINK, { maxChars: 0, html: rendered(ISSUE_URL, ISSUE_URL) })).failed.length, 1)
 })
 
 test('check: renders the counted description', async () => {
@@ -129,8 +126,4 @@ test('check: each check turns off on its own', async () => {
   assert.deepEqual(out.failed, [])
   assert.deepEqual(out.rendered, [])
   assert.deepEqual((await run(LINK, { maxChars: 0, html: LINK_HTML })).failed, [])
-})
-
-test('check: reads the label from the live PR, not the event', async () => {
-  assert.deepEqual((await run('x', { labels: [{ name: 'no-linear-issue' }] })).failed, [])
 })

@@ -10,6 +10,7 @@ function rendered (href, text) {
 }
 
 const LINK_HTML = rendered(ISSUE_URL, 'ENG-1')
+const NO_OTHER_CHECKS = { maxChars: 0, requireLinearIssue: false }
 
 function run (body, { fetchFails = false, status = 404, labels = [], maxChars = 10, maxLines = 0, git, requireLinearIssue = true, requireTaskLabel = true, html, ...fields } = {}) {
   const out = { info: [], warning: [], failed: [], rendered: [] }
@@ -52,4 +53,4 @@ function pr (fields) {
   return { number: 1, title: 'feat: a thing', user: { type: 'User' }, head: { ref: 'feat/a-thing' }, labels: [], body: '', ...fields }
 }
 
-export { ISSUE_URL, LINK, LINK_HTML, rendered, run }
+export { ISSUE_URL, LINK, LINK_HTML, NO_OTHER_CHECKS, rendered, run }

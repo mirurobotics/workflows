@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
+import { NO_OTHER_CHECKS, run as runCheck } from './fixtures.js'
 import { changedLines } from './size.js'
 
 function repo () {
@@ -134,4 +135,28 @@ test('changedLines: checks the attributes of more files than one git call takes'
   repository.commit('pr')
   repository.merge()
   assert.equal(await changedLines(repository.git), 2)
+})
+
+function gitChanging (lines) {
+  const outputs = {
+    diff: `${lines}\t0\ta.txt\0`,
+    'check-attr': 'a.txt\0linguist-generated\0unspecified\0',
+    'cat-file': 'x\n'
+  }
+  return async (args) => outputs[args[0]]
+}
+
+async function gitNotRun () {
+  throw new Error('git ran')
+}
+
+test('check: passes a PR at the line limit and fails one over it', async () => {
+  assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitChanging(10) })).failed, [])
+  const out = await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitChanging(11) })
+  assert.match(out.failed[0], /changes 11 lines.*limit is 10\. Split it.*`linguist-generated=true`/)
+})
+
+test('check: skips the line limit on a bot PR and when turned off', async () => {
+  assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 10, git: gitNotRun, user: { type: 'Bot' } })).failed, [])
+  assert.deepEqual((await runCheck('x', { ...NO_OTHER_CHECKS, maxLines: 0, git: gitNotRun })).failed, [])
 })
