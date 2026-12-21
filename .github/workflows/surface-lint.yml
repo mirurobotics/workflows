@@ -61,7 +61,7 @@ jobs:
           SHELL_IGNORE: ${{ inputs.shell-ignore }}
         run: |
           shfmt -f . > "$RUNNER_TEMP/all-shell-scripts"
-          node surface-lint-src/surface-lint/shell.js select "$RUNNER_TEMP/all-shell-scripts" "$SHELL_IGNORE surface-lint-src" > "$RUNNER_TEMP/shell-scripts"
+          node surface-lint-src/surface-lint/main.js select "$RUNNER_TEMP/all-shell-scripts" "$SHELL_IGNORE surface-lint-src" > "$RUNNER_TEMP/shell-scripts"
 
       - name: Lint Shell Scripts
         run: xargs -r -d '\n' shellcheck < "$RUNNER_TEMP/shell-scripts"
@@ -71,7 +71,7 @@ jobs:
           xargs -r -d '\n' shfmt -d -i 4 -ci < "$RUNNER_TEMP/shell-scripts" || { echo "fix: shfmt -w -i 4 -ci <file>"; exit 1; }
 
       - name: Lint Shell Script Size
-        run: node surface-lint-src/surface-lint/shell.js size "$RUNNER_TEMP/shell-scripts"
+        run: node surface-lint-src/surface-lint/main.js size "$RUNNER_TEMP/shell-scripts"
 
       - name: Lint GitHub Actions Workflows
         run: actionlint

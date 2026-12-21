@@ -1,4 +1,4 @@
-const fs = require('fs')
+import fs from 'node:fs'
 
 const START = '<!-- release-summary -->'
 const END = '<!-- /release-summary -->'
@@ -40,4 +40,4 @@ function bodyWithSummary (summary, notes) {
   return `${START}\n## Summary\n\n${summary}\n\n${END}\n${notes}`
 }
 
-module.exports = { readNotes, notesWithoutSummary, writeSummary, summaryFromResult, bodyWithSummary }
+export { bodyWithSummary, notesWithoutSummary, readNotes, summaryFromResult, writeSummary }

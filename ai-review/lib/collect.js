@@ -5,10 +5,11 @@
 // reviewing the whole PR).
 // Throws on any error: missing context would quietly weaken the review.
 
-const fs = require('fs')
-const path = require('path')
-const { summaryPrefix, lastReviewedSha } = require('./summary.js')
-const { gitClient, changes, mergeBase, isAncestor } = require('./diff.js')
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { changes, gitClient, isAncestor, mergeBase } from './diff.js'
+import { lastReviewedSha, summaryPrefix } from './summary.js'
 
 // Line breaks in paths become spaces, so a name can't fake a header.
 const oneLine = (s) => s.replace(/[\r\n]/g, ' ')
@@ -128,4 +129,4 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   return { files, delta }
 }
 
-module.exports = { collect, renderThreads, renderConversation, findSummary, quote }
+export { collect, findSummary, quote, renderConversation, renderThreads }

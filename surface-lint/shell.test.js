@@ -1,6 +1,7 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const { selectScripts, oversized, codeLines, isExempt, main } = require('./shell.js')
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { codeLines, isExempt, main, oversized, selectScripts } from './shell.js'
 
 test('selectScripts: keeps every script with no ignores', () => {
   assert.deepEqual(selectScripts(['a.sh', 'b/c.sh'], ''), ['a.sh', 'b/c.sh'])

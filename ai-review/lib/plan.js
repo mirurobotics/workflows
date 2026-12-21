@@ -1,10 +1,10 @@
 // Plans a review round: the phase's prompt and Claude arguments and, for
 // the required review, which reviewers run and which lenses each covers.
 
-const fs = require('fs')
-const path = require('path')
+import fs from 'node:fs'
+import path from 'node:path'
 
-const PROMPTS = path.join(__dirname, '..', 'prompts')
+const PROMPTS = path.join(import.meta.dirname, '..', 'prompts')
 
 // What differs between the phases. Both deny ./.git (the action writes
 // github.token into its config), /proc (the session's own key), Bash,
@@ -115,4 +115,4 @@ function plan ({ core, files, delta, env = process.env }) {
   core.info(JSON.stringify(chosen))
 }
 
-module.exports = { plan, reviewers, claudeArgs, PHASES }
+export { claudeArgs, PHASES, plan, reviewers }

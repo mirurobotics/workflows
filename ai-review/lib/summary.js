@@ -15,4 +15,4 @@ function lastReviewedSha (body) {
   return marks.length ? marks[marks.length - 1][1] : ''
 }
 
-module.exports = { summaryPrefix, shaMarker, lastReviewedSha }
+export { lastReviewedSha, shaMarker, summaryPrefix }

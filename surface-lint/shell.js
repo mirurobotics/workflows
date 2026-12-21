@@ -1,4 +1,4 @@
-const fs = require('node:fs')
+import fs from 'node:fs'
 
 const LIMIT = 100
 
@@ -46,6 +46,4 @@ function main ([command, listFile, ignore = ''], read = (path) => fs.readFileSyn
   throw new Error(`unknown command: ${command}`)
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2))
-
-module.exports = { selectScripts, oversized, codeLines, isExempt, main }
+export { codeLines, isExempt, main, oversized, selectScripts }
