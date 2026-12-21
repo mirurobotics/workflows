@@ -25,11 +25,8 @@ async function changedLines(git) {
   );
   let lines = 0;
   for (const file of files) {
-    if (
-      marked.has(file.filename) ||
-      (await hasGeneratedHeader(git, file.filename))
-    )
-      continue;
+    if (marked.has(file.filename)) continue;
+    if (await hasGeneratedHeader(git, file.filename)) continue;
     lines += file.additions + file.deletions;
   }
   return lines;

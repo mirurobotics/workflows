@@ -28,14 +28,26 @@ function repoWithChanges() {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   };
-  write("keep.txt", "a\nb\n");
-  write("gone.txt", "bye\n");
-  write("old-name.txt", "same content that stays\nacross the rename\n");
-  write("hidden.txt", "secret: old\n");
+  writeBaseFiles(write);
   run("add", "-A");
   run("commit", "-qm", "base");
   const base = run("rev-parse", "HEAD").trim();
 
+  writeHeadFiles({ dir, run, write });
+  run("add", "-A");
+  run("commit", "-qm", "head");
+  const head = run("rev-parse", "HEAD").trim();
+  return { git: async (args) => run(...args), base, head };
+}
+
+function writeBaseFiles(write) {
+  write("keep.txt", "a\nb\n");
+  write("gone.txt", "bye\n");
+  write("old-name.txt", "same content that stays\nacross the rename\n");
+  write("hidden.txt", "secret: old\n");
+}
+
+function writeHeadFiles({ dir, run, write }) {
   write("keep.txt", "a\nB\n");
   write("new.txt", "hi\n");
   fs.rmSync(path.join(dir, "gone.txt"));
@@ -47,18 +59,18 @@ function repoWithChanges() {
   );
   write(".gitattributes", "hidden.txt -diff\n");
   write("hidden.txt", "secret: new\n");
-  run("add", "-A");
-  run("commit", "-qm", "head");
-  const head = run("rev-parse", "HEAD").trim();
-  return { git: async (args) => run(...args), base, head };
 }
 
-test("changes diffs every kind of file change with real headers", async () => {
+test("mergeBase and isAncestor follow the commit graph", async () => {
   const { git, base, head } = await repoWithChanges();
   assert.equal(await mergeBase(git, base, head), base);
   assert.equal(await isAncestor(git, base, head), true);
   assert.equal(await isAncestor(git, head, base), false);
   assert.equal(await isAncestor(git, "f".repeat(40), head), false);
+});
+
+test("changes diffs every kind of file change with real headers", async () => {
+  const { git, base, head } = await repoWithChanges();
   const { diff, files } = await changes(git, {
     from: base,
     to: head,

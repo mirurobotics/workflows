@@ -59,19 +59,7 @@ async function recordVerdict({ github, context, core, env }) {
   ];
   if (!state) throw new Error("AI review produced no verdict");
 
-  const dir = path.join(env.GITHUB_WORKSPACE, "ai-review-context", "angles");
-  const want = angleNames(
-    fs.existsSync(dir)
-      ? fs.readdirSync(dir).filter((name) => name.endsWith(".md"))
-      : [],
-  ).join(",");
-  const got = angleNames(
-    Array.isArray(result.angles) ? result.angles : [],
-  ).join(",");
-  if (!want || got !== want)
-    throw new Error(
-      `reviewers that replied (${got}) don't match the angles run (${want})`,
-    );
+  checkAngles(env, result.angles);
 
   await upsertSummary(
     github,
@@ -104,6 +92,20 @@ function parseResult(text) {
 }
 
 // Bare angle names, sorted and deduplicated, from files or replies.
+function checkAngles(env, angles) {
+  const dir = path.join(env.GITHUB_WORKSPACE, "ai-review-context", "angles");
+  const want = angleNames(
+    fs.existsSync(dir)
+      ? fs.readdirSync(dir).filter((name) => name.endsWith(".md"))
+      : [],
+  ).join(",");
+  const got = angleNames(Array.isArray(angles) ? angles : []).join(",");
+  if (!want || got !== want)
+    throw new Error(
+      `reviewers that replied (${got}) don't match the angles run (${want})`,
+    );
+}
+
 const angleNames = (names) =>
   [
     ...new Set(

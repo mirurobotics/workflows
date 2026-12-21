@@ -21,7 +21,6 @@ async function collect({
 }) {
   const { owner, repo } = context.repo;
   const pull = context.payload.pull_request;
-  const phase = env.PHASE;
   const dir = path.join(env.GITHUB_WORKSPACE, "ai-review-context");
   const history = path.join(env.GITHUB_WORKSPACE, "ai-review-history");
   fs.mkdirSync(dir, { recursive: true });
@@ -40,34 +39,19 @@ async function collect({
   });
   fs.writeFileSync(path.join(dir, "pr.diff"), diff);
 
-  const resolved = await resolvedThreads(github, owner, repo, pull.number);
-  const threads = await github.paginate(github.rest.pulls.listReviewComments, {
+  const comments = await writeHistory(github, {
     owner,
     repo,
-    pull_number: pull.number,
-    per_page: 100,
+    number: pull.number,
+    history,
   });
-  fs.writeFileSync(
-    path.join(history, "review-threads.md"),
-    renderThreads(threads, resolved),
-  );
-  const comments = await github.paginate(github.rest.issues.listComments, {
-    owner,
-    repo,
-    issue_number: pull.number,
-    per_page: 100,
-  });
-  fs.writeFileSync(
-    path.join(history, "conversation.md"),
-    renderConversation(comments),
-  );
 
-  const summary = findSummary(comments, phase);
+  const summary = findSummary(comments, env.PHASE);
   core.setOutput("comment_id", summary.id);
 
   const delta = await deltaSinceLastReview({
     git,
-    phase,
+    phase: env.PHASE,
     lastSha: summary.lastSha,
     sha: env.SHA,
     base,
@@ -80,6 +64,31 @@ async function collect({
     core.info("Reviewing the whole PR");
   }
   return { files, delta };
+}
+
+async function writeHistory(github, { owner, repo, number, history }) {
+  const resolved = await resolvedThreads(github, owner, repo, number);
+  const threads = await github.paginate(github.rest.pulls.listReviewComments, {
+    owner,
+    repo,
+    pull_number: number,
+    per_page: 100,
+  });
+  fs.writeFileSync(
+    path.join(history, "review-threads.md"),
+    renderThreads(threads, resolved),
+  );
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: number,
+    per_page: 100,
+  });
+  fs.writeFileSync(
+    path.join(history, "conversation.md"),
+    renderConversation(comments),
+  );
+  return comments;
 }
 
 async function resolvedThreads(github, owner, repo, number) {
@@ -164,17 +173,18 @@ const quote = (body) =>
 // last reviewed.
 function findSummary(comments, phase) {
   const prefix = summaryPrefix(phase);
-  const mine = comments.filter(
-    (comment) =>
-      login(comment) === "github-actions[bot]" &&
-      (comment.body ?? "").startsWith(prefix),
-  );
+  const mine = comments.filter((comment) => isSummary(comment, prefix));
   const summary = mine[mine.length - 1];
   if (!summary) return { id: "", lastSha: "" };
   return {
     id: String(summary.id),
     lastSha: lastReviewedSha(summary.body ?? ""),
   };
+}
+
+function isSummary(comment, prefix) {
+  if (login(comment) !== "github-actions[bot]") return false;
+  return (comment.body ?? "").startsWith(prefix);
 }
 
 const login = (comment) => comment.user?.login ?? "null";
