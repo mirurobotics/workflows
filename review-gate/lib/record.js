@@ -13,10 +13,10 @@ async function record ({ github, context, core, env = process.env }) {
   if (!isAnswered) core.warning('The review gate gave no usable answer; see the Claude step')
   const answer = isAnswered ? result : UNANSWERED
   const pull = { ...context.repo, issue_number: Number(env.PR_NUMBER) }
-  await swapLabel(github, pull, answer.needs_human)
   const body = commentBody({ ...answer, sha: env.SHA, url: runUrl(env) })
   const comments = await github.paginate(github.rest.issues.listComments, { ...pull, per_page: 100 })
   await upsertSummary(github, context, env, findSummary(comments, PREFIX).id, body)
+  await swapLabel(github, pull, answer.needs_human)
 }
 
 function isUsable ({ needs_human: needsHuman, rule, reason }) {

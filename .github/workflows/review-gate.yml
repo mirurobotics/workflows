@@ -23,6 +23,9 @@ jobs:
   comment:
     if: github.event.pull_request && !github.event.pull_request.draft
     timeout-minutes: 20
+    concurrency:
+      group: review-gate-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read

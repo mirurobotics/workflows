@@ -23,9 +23,8 @@ test('commentBody cites no rule when none applies', () => {
   }
 })
 
-async function runRecord ({ result, comments = [], removeStatus }) {
+async function runRecord ({ result, comments = [], removeStatus, calls = [] }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
-  const calls = []
   const listed = []
   const labels = []
   const call = (name) => async (args) => { calls.push([name, args]) }
@@ -77,8 +76,10 @@ test('the label follows the answer, whether or not the other one was there', asy
   }
 })
 
-test('an old label that cannot be removed fails the step', async () => {
-  await assert.rejects(runRecord({ result: notNeeded, removeStatus: 500 }), /failed/)
+test('a label that cannot change fails the step after the comment', async () => {
+  const calls = []
+  await assert.rejects(runRecord({ result: notNeeded, removeStatus: 500, calls }), /failed/)
+  assert.equal(calls.length, 1)
 })
 
 test('later answers edit the bot\'s own comment', async () => {
