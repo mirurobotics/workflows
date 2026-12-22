@@ -1,9 +1,13 @@
 name: AI review prepare
 description: >-
-  Internal to Miru. Collects the PR's description, diff and earlier review rounds, and
-  plans the phase's prompt, Claude arguments and reviewers.
+  Internal to Miru. Carries an approval over when a push leaves the PR's own changes as
+  Claude approved them. Otherwise collects the PR's description, diff and earlier review
+  rounds, and plans the phase's prompt, Claude arguments and reviewers.
 
 outputs:
+  carried:
+    description: "'true' when the approval carried over, so there is nothing to review."
+    value: ${{ steps.prepare.outputs.carried }}
   prompt:
     description: The phase's prompt.
     value: ${{ steps.prepare.outputs.prompt }}
@@ -24,6 +28,11 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       with:
         script: |
+          const { didCarry } = await import(`${process.env.ACTION_PATH}/../lib/carry.js`)
+          if (await didCarry({ github, context, core, exec })) {
+            core.setOutput('carried', 'true')
+            return
+          }
           const { collect } = await import(`${process.env.ACTION_PATH}/../lib/collect.js`)
           const { plan } = await import(`${process.env.ACTION_PATH}/../lib/plan.js`)
           const { files, delta } = await collect({ github, context, core, exec })
