@@ -1,8 +1,7 @@
 name: Review gate prepare
 description: >-
-  Internal to Miru. Collects the PR's description and diff, and answers right away
-  when the PR changes a path that always needs a human. Otherwise gives Claude's prompt and
-  arguments.
+  Internal to Miru. Collects the PR's description and diff, and answers when a changed
+  path always needs a human. Otherwise gives Claude's prompt and arguments.
 
 outputs:
   answer:

@@ -29,14 +29,10 @@ async function runPrepare ({ body = null, internalTool = 'false', numstat = '1\t
 test('the context holds the description and the diff since the merge base', async () => {
   const { calls, read } = await runPrepare({ body: 'Why.' })
   assert.equal(read('pr-description.md'), '# T\n\nWhy.\n')
+  assert.equal((await runPrepare({ body: null })).read('pr-description.md'), '# T\n\n\n')
   assert.equal(read('pr.diff'), 'diff --git a/f b/f\n')
   assert.deepEqual(calls[0], ['merge-base', BASE, HEAD])
   assert.deepEqual(calls[1].slice(-2), [MERGE_BASE, HEAD])
-})
-
-test('a PR with no body still gets a description', async () => {
-  const { read } = await runPrepare()
-  assert.equal(read('pr-description.md'), '# T\n\n\n')
 })
 
 test('the prompt starts with the rules and says where the PR is', async () => {
@@ -62,17 +58,12 @@ test('Claude can only read, and must answer the schema', async () => {
   assert.deepEqual(schema.required, ['needs_human', 'rule', 'reason'])
 })
 
-test('an always-human path answers without Claude', async () => {
-  const { outputs } = await runPrepare({ numstat: '1\t0\t.github/workflows/ci.yml\0' })
+test('an always-human path answers without Claude, even in an internal tool', async () => {
+  const { outputs } = await runPrepare({ internalTool: 'true', numstat: '1\t0\t.github/workflows/ci.yml\0' })
   assert.deepEqual(JSON.parse(outputs.answer), {
     needs_human: true, rule: null, reason: 'Changes `.github/workflows/ci.yml`. A human always reviews CI and GitHub settings.'
   })
   assert.equal(outputs.prompt, undefined)
-})
-
-test('an always-human path wins in an internal tool', async () => {
-  const { outputs } = await runPrepare({ internalTool: 'true', numstat: '1\t0\tdb/a.sql\0' })
-  assert.equal(JSON.parse(outputs.answer).needs_human, true)
 })
 
 test('a file name cannot break out of its code span', async () => {
