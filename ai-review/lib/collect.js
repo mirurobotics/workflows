@@ -116,8 +116,8 @@ function findSummary (comments, phase) {
   const prefix = summaryPrefix(phase)
   const mine = comments.filter((comment) => isSummary(comment, prefix))
   const summary = mine[mine.length - 1]
-  if (!summary) return { id: '', lastSha: '' }
-  return { id: String(summary.id), lastSha: lastReviewedSha(summary.body ?? '') }
+  if (!summary) return { id: '', lastSha: '', body: '' }
+  return { id: String(summary.id), lastSha: lastReviewedSha(summary.body), body: summary.body }
 }
 
 function isSummary (comment, prefix) {

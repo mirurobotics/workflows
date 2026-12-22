@@ -1,74 +1,10 @@
-# Reusable automated AI code review, required before merge.
+# Sets the required `ai-review` status on ready PRs; drafts get an advisory
+# design review.
 #
-# Posts the `ai-review` commit status on the PR head commit. Callers mark
-# that status as a required check so a PR cannot merge until Claude has
-# reviewed its latest commit and found no blocking issues.
-#
-# Draft PRs get a design review instead, on every push and when a ready
-# PR goes back to draft. One Claude session asks the design-review
-# skill's ten questions of the whole PR and posts only new findings as
-# advisory "Design (...)" comments, with its own summary. It sets no
-# status, since a draft can't merge. Marking the PR ready starts the
-# review below, where an open high-severity design thread blocks until
-# it is fixed or answered with a reason.
-#
-# Each push, one Claude session runs read-only reviewer sub-agents: one
-# for a small change, three in parallel (correctness, safety, quality)
-# for a larger one, and a design reviewer whose high-severity findings
-# block. It then checks their findings
-# against the code, posts the ones that hold up and sets the verdict.
-# Each PR gets one summary comment, edited every round. It records the
-# head it reviewed, so later rounds review and post nits only on what
-# changed since. Generated files are reviewed and counted like any
-# other file.
-#
-# The merge queue's merge commit passes at once: a PR joins the queue
-# only after this review passed.
-#
-# Call it from a `pull_request_target` workflow so the caller runs from
-# the base branch and a PR cannot edit or delete its own review. The PR
-# head is checked out into a subdirectory and only read, never executed.
-#
-# This lives in a public repo so public repos can call it too; GitHub
-# only lets private repos call workflows from a private repo.
-#
-#   on:
-#     pull_request_target:
-#       types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-#     merge_group:
-#   concurrency:
-#     group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha }}
-#     cancel-in-progress: true
-#   permissions:
-#     contents: read
-#     pull-requests: write
-#     statuses: write
-#   jobs:
-#     ai-review:
-#       uses: mirurobotics/workflows/.github/workflows/ai-review.yml@<commit-sha>
-#       with:
-#         effort: high  # optional; also `model` and `runs-on`
-#       secrets:
-#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-#         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-#         AGENTS_READ_TOKEN: ${{ secrets.AGENTS_READ_TOKEN }}  # private repos
-#
-# Pin to a commit SHA so a change here reaches a repo only through a
-# reviewed PR that bumps it. The prompts and scripts in ai-review/ are read at
-# that same commit.
-#
-# Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`)
-# as both an Actions and a Dependabot secret. The caller repo must allow
-# `anthropics/claude-code-action@*`.
-#
-# Private repos must pass AGENTS_READ_TOKEN (Contents: read on
-# mirurobotics/agents), set as both an Actions and a Dependabot
-# organization secret. Reviewers read the miru-internal rules and skills
-# from mirurobotics/agents at AGENTS_REF; without the token the review
-# fails. Add the `AGENTS_READ_TOKEN:` line before bumping the pin:
-# pull_request_target runs the base branch's caller, so once a bump
-# without it merges, the PR that adds it fails too. Public repos skip
-# the rules and skills, since comments could quote them.
+# Copy ai-review-self.yml to call it, pinned to a commit SHA. Keep its events:
+# pull_request_target stops a PR from editing its own review, and any event it
+# doesn't list would cancel a running one. Store the secrets for both Actions
+# and Dependabot. Private repos must pass AGENTS_READ_TOKEN.
 
 # yamllint disable rule:line-length
 name: AI Review
@@ -101,13 +37,9 @@ on:
 
 env:
   STATUS_CONTEXT: ai-review
-  # mirurobotics/agents commit the miru-internal rules and skills come from.
   AGENTS_REF: 8f2c8784e346c27f54cef508615f0507287db293
 
 jobs:
-  # Every push, plus switches between draft and ready. Callers must
-  # subscribe to only these and merge_group: any other event cancels a
-  # running review.
   review:
     if: contains(fromJSON('["opened","synchronize","reopened","ready_for_review","converted_to_draft"]'), github.event.action)
     timeout-minutes: 90
@@ -115,18 +47,14 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
-      # design on drafts, the required review once ready.
       PHASE: ${{ github.event.pull_request.draft && 'design' || 'review' }}
     steps:
-      # Base branch at the workspace root so Claude's config (CLAUDE.md,
-      # .claude/) comes from trusted code; PR head in a subdirectory.
+      # The base branch, so Claude's config comes from trusted code.
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Full history, so collect.js can find the merge base and the last
-      # reviewed head with git.
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,9 +63,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # This workflow's prompts and scripts, at the commit the caller
-      # pinned. The github context names the caller's workflow; job names
-      # this one.
       - name: Checkout AI review prompts and scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,8 +76,6 @@ jobs:
         if: env.PHASE == 'review'
         uses: ./ai-review-src/ai-review/pending
 
-      # A missing or expired token fails the review, rather than quietly
-      # reviewing without the skills.
       - name: Require AGENTS_READ_TOKEN
         if: github.event.repository.private
         env:
@@ -173,23 +96,16 @@ jobs:
           path: miru-internal
           persist-credentials: false
 
-      # The description, the diff, earlier review rounds and the summary
-      # comment to edit (ai-review/lib/collect.js), then the phase's prompt,
-      # Claude arguments and reviewers (ai-review/lib/plan.js). Fetched here
-      # so Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
         uses: ./ai-review-src/ai-review/prepare
 
-      # Each phase's tools, turns and output schema are in plan.js. The
-      # timeout stays under the job's so Record can still set an error
-      # status if the session hangs.
       - name: Claude
         id: claude
-        timeout-minutes: 80
+        if: steps.prepare.outputs.carried != 'true'
+        timeout-minutes: 80 # under the job's, so Record can still set an error status
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         env:
-          # Keeps reviewers in the foreground, so the session waits for them.
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -209,17 +125,13 @@ jobs:
             --add-dir pr-head
             ${{ steps.prepare.outputs.claude-args }}
 
-      # Edits the phase's summary comment and, for the required review,
-      # sets the status (ai-review/lib/record.js).
       - name: Record
-        if: always()
+        if: always() && steps.prepare.outputs.carried != 'true'
         uses: ./ai-review-src/ai-review/record
         with:
           result: ${{ steps.claude.outputs.structured_output }}
           comment-id: ${{ steps.prepare.outputs.comment-id }}
 
-  # Merge queue: required checks must also report on the queue's merge
-  # commit. Its own job, so only it gets statuses: write here.
   merge-queue:
     if: github.event_name == 'merge_group'
     timeout-minutes: 10
