@@ -1,0 +1,24 @@
+name: Review Gate Objection
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label
+        type: string
+        default: ubuntu-latest
+
+jobs:
+  cancel:
+    if: github.event_name == 'pull_request_review' && github.event.review.state == 'changes_requested' && github.event.pull_request.auto_merge
+    timeout-minutes: 5
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Cancel auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --disable-auto

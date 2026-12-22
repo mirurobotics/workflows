@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       auto-merge:
-        description: Whether the review gate app merges PRs that need no human, once their checks pass
+        description: Whether the review gate app merges PRs that need no human, once their checks pass. Needs the `review-gate` environment, `hold` as a required check on the default branch, and a caller of review-gate-objection.yml.
         type: boolean
         default: false
     secrets:
@@ -28,7 +28,7 @@ on:
 
 jobs:
   hold:
-    if: inputs.auto-merge && github.event.pull_request
+    if: inputs.auto-merge && github.event_name == 'pull_request_target'
     timeout-minutes: 5
     runs-on: ${{ inputs.runs-on }}
     environment: review-gate
@@ -57,7 +57,7 @@ jobs:
 
   comment:
     needs: hold
-    if: ${{ !cancelled() && github.event.pull_request && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request_target' && !github.event.pull_request.draft }}
     timeout-minutes: 20
     concurrency:
       group: review-gate-comment-${{ github.event.pull_request.number }}
@@ -128,7 +128,7 @@ jobs:
 
   merge:
     needs: [hold, comment]
-    if: needs.comment.outputs.needs-human == 'false'
+    if: needs.comment.outputs.needs-human == 'false' && github.event.pull_request.base.ref == github.event.repository.default_branch
     timeout-minutes: 5
     runs-on: ${{ inputs.runs-on }}
     environment: review-gate
