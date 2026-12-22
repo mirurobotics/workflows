@@ -10,11 +10,8 @@ const HEAD = 'b'.repeat(40)
 const BASE = 'd'.repeat(40)
 const MERGE_BASE = 'e'.repeat(40)
 
-async function runPrepare ({ body = null, hasRules = true } = {}) {
+async function runPrepare ({ body = null, internalTool = 'false', numstat = '1\t0\tsrc/a.ts\0' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prepare-'))
-  const rules = path.join(root, 'review-gate-rules', 'review-gate')
-  fs.mkdirSync(rules, { recursive: true })
-  if (hasRules) fs.writeFileSync(path.join(rules, 'needs-human.md'), 'SECRET RULES')
   const outputs = {}
   const core = { setOutput: (name, value) => { outputs[name] = value } }
   const context = { payload: { pull_request: { title: 'T', body, base: { sha: BASE } } } }
@@ -22,9 +19,9 @@ async function runPrepare ({ body = null, hasRules = true } = {}) {
   const git = async (args) => {
     calls.push(args)
     if (args[0] === 'merge-base') return `${MERGE_BASE}\n`
-    return args.includes('--numstat') ? '' : 'diff --git a/f b/f\n'
+    return args.includes('--numstat') ? numstat : 'diff --git a/f b/f\n'
   }
-  await prepare({ context, core, git, env: { SHA: HEAD, GITHUB_WORKSPACE: root } })
+  await prepare({ context, core, git, env: { SHA: HEAD, INTERNAL_TOOL: internalTool, GITHUB_WORKSPACE: root } })
   const read = (file) => fs.readFileSync(path.join(root, 'review-gate-context', file), 'utf8')
   return { outputs, calls, read }
 }
@@ -42,10 +39,17 @@ test('a PR with no body still gets a description', async () => {
   assert.equal(read('pr-description.md'), '# T\n\n\n')
 })
 
-test('the prompt names the rules file, so the log never shows the rules', async () => {
+test('the prompt starts with the rules', async () => {
   const { outputs } = await runPrepare()
-  assert.match(outputs.prompt, /^Read \.\/review-gate-rules\/review-gate\/needs-human\.md first/)
-  assert.doesNotMatch(outputs.prompt + outputs.claude_args, /SECRET RULES/)
+  assert.match(outputs.prompt, /^# When a PR needs a human\n/)
+  assert.equal(outputs.answer, undefined)
+})
+
+test('the prompt says when the repo is an internal tool', async () => {
+  for (const internalTool of ['true', 'false']) {
+    const { outputs } = await runPrepare({ internalTool })
+    assert.equal(outputs.prompt.includes('This repo is an internal tool'), internalTool === 'true')
+  }
 })
 
 test('Claude can only read, and must answer the schema', async () => {
@@ -57,6 +61,10 @@ test('Claude can only read, and must answer the schema', async () => {
   assert.deepEqual(schema.required, ['needs_human', 'rule', 'reason'])
 })
 
-test('missing rules fail the step', async () => {
-  await assert.rejects(runPrepare({ hasRules: false }), { code: 'ENOENT' })
+test('an always-human path answers without Claude', async () => {
+  const { outputs } = await runPrepare({ numstat: '1\t0\t.github/workflows/ci.yml\0' })
+  assert.deepEqual(JSON.parse(outputs.answer), {
+    needs_human: true, rule: null, reason: 'Changes `.github/workflows/ci.yml`: CI and GitHub settings always need a human.'
+  })
+  assert.equal(outputs.prompt, undefined)
 })

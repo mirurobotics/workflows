@@ -7,6 +7,10 @@ on:
         description: Runner label
         type: string
         default: ubuntu-latest
+      internal-tool:
+        description: Whether the repo is an internal tool with no customers or customer data, so fewer rules apply
+        type: boolean
+        default: false
     secrets:
       ANTHROPIC_API_KEY:
         description: Anthropic API key. Set this or CLAUDE_CODE_OAUTH_TOKEN.
@@ -14,12 +18,6 @@ on:
       CLAUDE_CODE_OAUTH_TOKEN:
         description: Claude Code OAuth token from `claude setup-token` (Pro/Max/Team plans).
         required: false
-      AGENTS_READ_TOKEN:
-        description: Read access to mirurobotics/agents, for the rules.
-        required: true
-
-env:
-  RULES_REF: 8facbc05f42ab60cffdbc586c4a607e7851b5f31
 
 jobs:
   comment:
@@ -32,6 +30,7 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
+      INTERNAL_TOOL: ${{ inputs.internal-tool }}
     steps:
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,22 +56,13 @@ jobs:
             review-gate
           persist-credentials: false
 
-      - name: Checkout rules
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: mirurobotics/agents
-          ref: ${{ env.RULES_REF }}
-          token: ${{ secrets.AGENTS_READ_TOKEN }}
-          path: review-gate-rules
-          sparse-checkout: review-gate
-          persist-credentials: false
-
       - name: Prepare
         id: prepare
         uses: ./review-gate-src/review-gate/prepare
 
       - name: Claude
         id: claude
+        if: steps.prepare.outputs.answer == ''
         timeout-minutes: 15
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         with:
@@ -91,4 +81,4 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./review-gate-src/review-gate/record
         with:
-          result: ${{ steps.claude.outputs.structured_output }}
+          result: ${{ steps.prepare.outputs.answer || steps.claude.outputs.structured_output }}

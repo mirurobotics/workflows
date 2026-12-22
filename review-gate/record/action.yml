@@ -5,7 +5,7 @@ description: >-
 
 inputs:
   result:
-    description: The Claude session's structured output. Empty when Claude failed.
+    description: The answer, from prepare or the Claude session. Empty when Claude failed.
     default: ''
 
 runs:
