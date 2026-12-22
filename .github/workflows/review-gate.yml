@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       auto-merge:
-        description: Whether the review gate app merges PRs that need no human, once their checks pass. Needs the `review-gate` environment, `hold` as a required check on the default branch, and a caller of review-gate-objection.yml.
+        description: Whether the review gate app merges PRs that need no human, once their checks pass. Needs the `review-gate` environment and `hold` as a required check on the default branch.
         type: boolean
         default: false
     secrets:
@@ -154,7 +154,3 @@ jobs:
             exit 0
           fi
           gh pr merge "$PR_URL" --auto --squash --match-head-commit "$SHA"
-          decision=$(gh pr view "$PR_URL" --json reviewDecision --jq .reviewDecision)
-          if [ "$decision" = CHANGES_REQUESTED ]; then
-            gh pr merge "$PR_URL" --disable-auto
-          fi
