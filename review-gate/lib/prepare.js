@@ -30,17 +30,30 @@ const CLAUDE_ARGS = [
 ].join('\n')
 
 async function prepare ({ context, core, exec, env = process.env, git }) {
+  const pull = context.payload.pull_request
+  if (isFromFork(pull)) {
+    askForHuman(core, 'Comes from a fork. A human always reviews those.')
+    return
+  }
   git ??= gitClient({ exec, cwd: path.join(env.GITHUB_WORKSPACE, 'pr-head') })
   const dir = path.join(env.GITHUB_WORKSPACE, 'review-gate-context')
-  const { files } = await writePullContext({ git, dir, pull: context.payload.pull_request, sha: env.SHA })
+  const { files } = await writePullContext({ git, dir, pull, sha: env.SHA })
   const match = findAlwaysHuman(files)
   if (match) {
-    core.setOutput('answer', JSON.stringify({ needs_human: true, rule: null, reason: `Changes \`${match.name.replace(/[`\r\n]/g, '?')}\`. A human always reviews ${match.area}.` }))
+    askForHuman(core, `Changes \`${match.name.replace(/[`\r\n]/g, '?')}\`. A human always reviews ${match.area}.`)
     return
   }
   const facts = env.INTERNAL_TOOL === 'true' ? [INTERNAL_TOOL] : []
   core.setOutput('prompt', [fs.readFileSync(RULES, 'utf8').trim(), ...facts, TASK].join('\n\n'))
   core.setOutput('claude_args', CLAUDE_ARGS)
+}
+
+function isFromFork ({ head, base }) {
+  return head.repo?.full_name !== base.repo.full_name
+}
+
+function askForHuman (core, reason) {
+  core.setOutput('answer', JSON.stringify({ needs_human: true, rule: null, reason }))
 }
 
 export { prepare }
