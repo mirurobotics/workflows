@@ -46,12 +46,12 @@ function repo() {
   return {
     run,
     commit,
-    ...mergeCommands({ run, commit }),
+    ...commitCommands({ run, commit }),
     git: async (args) => run(...args),
   };
 }
 
-function mergeCommands({ run, commit }) {
+function commitCommands({ run, commit }) {
   const gitlink = (sha) => {
     run("update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
     run("commit", "-qm", "gitlink");
