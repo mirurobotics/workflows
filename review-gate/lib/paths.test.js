@@ -6,7 +6,7 @@ import { findAlwaysHuman } from './paths.js'
 test('each area matches its paths', () => {
   const areas = {
     'CI and GitHub settings': ['.github/workflows/ci.yml', '.github/CODEOWNERS', 'lint/action.yml'],
-    'agent and lint rules': ['CLAUDE.md', 'docs/AGENTS.md', '.claude/settings.json', '.golangci.yml', 'gotools.yaml', 'eslint.config.mjs', '.eslintrc.json', '.yamllint.yml', 'clippy.toml', 'rustfmt.toml', 'ai-review/prompts/design.md', 'review-gate/needs-human.md'],
+    'agent and lint rules': ['CLAUDE.md', 'docs/AGENTS.md', '.claude/settings.json', '.golangci.yml', 'gotools.yaml', 'eslint.config.mjs', '.eslintrc.json', '.yamllint.yml', 'clippy.toml', '.clippy.toml', 'rustfmt.toml', '.rustfmt.toml', '.redocly.yaml', 'ai-review/lib/plan.js', 'review-gate/needs-human.md', 'release-summary/prompt.md'],
     'database schema': ['tools/db/seed.sql', 'tools/db/migrations/1.go'],
     infrastructure: ['deploy/main.tf', 'build/Dockerfile.api'],
     'access and secrets': [
