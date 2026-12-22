@@ -23,7 +23,7 @@ test('commentBody cites no rule when none applies', () => {
   }
 })
 
-async function runRecord ({ result, comments = [], removeStatus, calls = [] }) {
+async function runRecord ({ result, comments = [], removeStatus, addStatus, autoMerge = 'false', calls = [] }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
   const listed = []
   const labels = []
@@ -35,7 +35,10 @@ async function runRecord ({ result, comments = [], removeStatus, calls = [] }) {
         listComments: () => {},
         updateComment: call('update'),
         createComment: call('create'),
-        addLabels: async (args) => { labels.push(['add', args.issue_number, ...args.labels]) },
+        addLabels: async (args) => {
+          if (addStatus) throw new Error('failed')
+          labels.push(['add', args.issue_number, ...args.labels])
+        },
         removeLabel: async (args) => {
           labels.push(['remove', args.issue_number, args.name])
           if (removeStatus) throw Object.assign(new Error('failed'), { status: removeStatus })
@@ -44,12 +47,13 @@ async function runRecord ({ result, comments = [], removeStatus, calls = [] }) {
     }
   }
   const warnings = []
+  const outputs = {}
   const env = {
-    SHA, PR_NUMBER: '5', RESULT: result, GITHUB_STEP_SUMMARY: path.join(root, 'summary.md'),
+    SHA, AUTO_MERGE: autoMerge, PR_NUMBER: '5', RESULT: result, GITHUB_STEP_SUMMARY: path.join(root, 'summary.md'),
     GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1'
   }
-  await record({ github, context: { repo: { owner: 'o', repo: 'r' } }, core: { warning: (message) => warnings.push(message) }, env })
-  return { calls, labels, listed, warnings, summary: fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') }
+  await record({ github, context: { repo: { owner: 'o', repo: 'r' } }, core: { warning: (message) => warnings.push(message), setOutput: (name, value) => { outputs[name] = value } }, env })
+  return { calls, labels, listed, outputs, warnings, summary: fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') }
 }
 
 const notNeeded = JSON.stringify({ needs_human: false, rule: null, reason: 'Moves a function.' })
@@ -77,9 +81,21 @@ test('the label follows the answer, whether or not the other one was there', asy
 })
 
 test('a label that cannot change fails the step after the comment', async () => {
-  const calls = []
-  await assert.rejects(runRecord({ result: notNeeded, removeStatus: 500, calls }), /failed/)
-  assert.equal(calls.length, 1)
+  for (const failure of [{ removeStatus: 500 }, { removeStatus: 404, addStatus: 422 }]) {
+    const calls = []
+    await assert.rejects(runRecord({ result: notNeeded, calls, ...failure }), /failed/)
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('with auto-merge the comment says what happens next', async () => {
+  const needed = JSON.stringify({ needs_human: true, rule: null, reason: 'Unsure.' })
+  const waits = await runRecord({ result: needed, autoMerge: 'true' })
+  assert.match(waits.calls[0][1].body, /waits for a human review/)
+  assert.equal(waits.outputs.needs_human, true)
+  const merges = await runRecord({ result: notNeeded, autoMerge: 'true' })
+  assert.match(merges.calls[0][1].body, /merges without a human review once its checks pass/)
+  assert.equal(merges.outputs.needs_human, false)
 })
 
 test('later answers edit the bot\'s own comment', async () => {
@@ -96,7 +112,8 @@ test('later answers edit the bot\'s own comment', async () => {
 
 test('a human is needed when Claude gives no usable answer', async () => {
   for (const result of ['', 'not json', '{"needs_human":"false","rule":null,"reason":"x"}', '{"needs_human":false,"rule":null}', '{"needs_human":false,"rule":1,"reason":"x"}']) {
-    const { calls, labels, warnings } = await runRecord({ result })
+    const { calls, labels, outputs, warnings } = await runRecord({ result })
+    assert.equal(outputs.needs_human, true)
     assert.deepEqual(labels.at(-1), ['add', 5, 'needs human'])
     assert.match(calls[0][1].body, /^### Review gate: needs human for `fffffff`\n\nThe check gave no usable answer/)
     assert.equal(warnings.length, 1)
