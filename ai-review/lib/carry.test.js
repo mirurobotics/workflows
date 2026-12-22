@@ -6,10 +6,11 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { didCarry } from './carry.js'
+import { carriedBody } from './record.js'
 
 const URL = 'https://github.com/o/r/actions/runs/1'
 const BOT = { login: 'github-actions[bot]' }
-const APPROVED = { context: 'ai-review', state: 'success', creator: BOT }
+const APPROVED = { context: 'ai-review', state: 'success', creator: BOT, created_at: '2026-01-02T00:00:00Z' }
 
 const lines = (over = {}) => Array.from({ length: 20 }, (_, i) => over[i] ?? `line ${i}`).join('\n') + '\n'
 const summaryBody = (sha) => `### AI review: approve for \`${sha.slice(0, 7)}\`\n\nFine.\n<!-- ai-review sha=${sha} -->`
@@ -37,7 +38,11 @@ function repo () {
   run('config', 'user.name', 'T')
   commit({ 'pr.txt': lines(), 'main.txt': 'old\n' })
   run('checkout', '-qb', 'pr')
-  return { run, commit, gitlink, merge, git: async (args) => run(...args) }
+  const revertingMerge = (branch, files) => {
+    run('merge', '-q', '--no-commit', '--no-ff', branch)
+    return commit(files)
+  }
+  return { run, commit, gitlink, merge, revertingMerge, git: async (args) => run(...args) }
 }
 
 function mergedMain (mainFiles = { 'main.txt': 'new\n' }) {
@@ -49,13 +54,19 @@ function mergedMain (mainFiles = { 'main.txt': 'new\n' }) {
   return { run, commit, git, base, reviewed, head: merge('main') }
 }
 
-async function runCarry ({ git, base, reviewed, head }, { phase = 'review', action = 'synchronize', lastSha = reviewed, comments, statuses = [APPROVED], statusFails = false, updateFails = false } = {}) {
+async function runCarry ({ git, base, reviewed, head }, { phase = 'review', action = 'synchronize', lastSha = reviewed, comments, statuses = [APPROVED], reviewComments = [], statusFails = false, updateFails = false } = {}) {
   const calls = []
   const call = (name, fail) => async (args) => { calls.push([name, args]); if (fail) throw new Error(name) }
   const github = {
-    paginate: async () => comments ?? [{ id: 9, user: BOT, body: summaryBody(lastSha) }],
+    paginate: async (endpoint, args) => endpoint(args),
     rest: {
-      issues: { listComments: () => {}, updateComment: call('update', updateFails) },
+      issues: {
+        listComments: async (args) => (args.issue_number === 5 ? comments ?? [{ id: 9, user: BOT, body: summaryBody(lastSha) }] : []),
+        updateComment: call('update', updateFails)
+      },
+      pulls: {
+        listReviewComments: async (args) => ({ data: args.pull_number === 5 ? reviewComments.filter((comment) => comment.updated_at >= args.since) : [] })
+      },
       repos: {
         listCommitStatusesForRef: async ({ ref }) => ({ data: ref === lastSha ? statuses : [] }),
         createCommitStatus: call('status', statusFails)
@@ -81,12 +92,12 @@ async function assertRefused (history, opts) {
 
 test('an approval carries over a merge of the base branch', async () => {
   const history = mergedMain()
-  const { isCarried, calls, warnings } = await runCarry(history)
+  const { isCarried, calls, warnings } = await runCarry(history, { reviewComments: [{ updated_at: '2026-01-01T00:00:00Z' }] })
   assert.deepEqual(warnings, [])
   assert.equal(isCarried, true)
   assert.deepEqual(calls, [
     ['status', { owner: 'o', repo: 'r', sha: history.head, state: 'success', context: 'ai-review', description: 'Approved by Claude; the PR\'s own changes are the same since', target_url: URL }],
-    ['update', { owner: 'o', repo: 'r', comment_id: 9, body: summaryBody(history.reviewed).replace(`sha=${history.reviewed}`, `sha=${history.head}`) }]
+    ['update', { owner: 'o', repo: 'r', comment_id: 9, body: carriedBody({ body: summaryBody(history.reviewed), lastSha: history.reviewed, sha: history.head, url: URL }) }]
   ])
 })
 
@@ -118,9 +129,14 @@ test('a reviewed head whose newest status isn\'t GitHub Actions\' success is ref
     [{ ...APPROVED, context: 'other' }],
     [{ ...APPROVED, state: 'failure' }, APPROVED],
     [{ ...APPROVED, state: 'pending' }, APPROVED],
+    [{ ...APPROVED, state: 'failure', creator: { login: 'mallory' } }, APPROVED],
     [{ ...APPROVED, creator: { login: 'mallory' } }],
     [{ ...APPROVED, creator: null }]
   ]) await assertRefused(history, { statuses })
+})
+
+test('a review comment newer than the approval is refused', async () => {
+  await assertRefused(mergedMain(), { reviewComments: [{ updated_at: '2026-01-03T00:00:00Z' }] })
 })
 
 test('a commit on top of the merge is refused', async () => {
@@ -129,8 +145,12 @@ test('a commit on top of the merge is refused', async () => {
 })
 
 test('a merge that undoes the base branch\'s change is refused', async () => {
-  const history = mergedMain()
-  await assertRefused({ ...history, head: history.commit({ 'main.txt': 'old\n' }) })
+  const { run, commit, revertingMerge, git } = repo()
+  const reviewed = commit({ 'pr.txt': lines({ 0: 'pr' }) })
+  run('checkout', '-q', 'main')
+  const base = commit({ 'main.txt': 'new\n' })
+  run('checkout', '-q', 'pr')
+  await assertRefused({ git, base, reviewed, head: revertingMerge('main', { 'main.txt': 'old\n' }) })
 })
 
 test('a base branch change to a file the PR touches is refused', async () => {

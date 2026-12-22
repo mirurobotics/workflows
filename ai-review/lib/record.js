@@ -19,7 +19,7 @@ const queued = ({ github, context, env = process.env }) =>
 async function carried ({ github, context, env = process.env, summary }) {
   await setStatus(github, context, env, 'success', 'Approved by Claude; the PR\'s own changes are the same since')
   await github.rest.issues.updateComment({
-    ...context.repo, comment_id: Number(summary.id), body: summary.body.replaceAll(shaMarker(summary.lastSha), shaMarker(env.SHA))
+    ...context.repo, comment_id: Number(summary.id), body: carriedBody({ ...summary, sha: env.SHA, url: runUrl(env) })
   })
 }
 
@@ -79,6 +79,11 @@ function verdictBody ({ sha, verdict, summary, findings, url }) {
   return `${summaryPrefix('review')} ${verdict.replace('_', ' ')} for \`${sha.slice(0, 7)}\`\n\n${summary}\n\n${blocking}[Review run](${url})\n${shaMarker(sha)}`
 }
 
+function carriedBody ({ body, lastSha, sha, url }) {
+  const reviewed = body.slice(0, body.lastIndexOf(shaMarker(lastSha))).replace(/Carried over to `[0-9a-f]{7}` \(\[run\]\([^)]*\)\)\n$/, '')
+  return `${reviewed}Carried over to \`${sha.slice(0, 7)}\` ([run](${url}))\n${shaMarker(sha)}`
+}
+
 async function upsertSummary (github, context, env, body) {
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, body + '\n')
   if (env.COMMENT_ID) {
@@ -97,4 +102,4 @@ async function setStatus (github, context, env, state, description) {
 
 const runUrl = (env) => `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
 
-export { angleNames, carried, designBody, pending, queued, record, verdictBody }
+export { angleNames, carried, carriedBody, designBody, pending, queued, record, verdictBody }

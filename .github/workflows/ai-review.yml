@@ -14,7 +14,7 @@
 #
 # A push that leaves the PR's own changes as Claude last approved them,
 # such as a merge of the base branch, keeps the approval without a new
-# review.
+# review, unless an inline comment came after it.
 #
 # On any other push, one Claude session runs read-only reviewer
 # sub-agents: one for a small change, three in parallel (correctness,
