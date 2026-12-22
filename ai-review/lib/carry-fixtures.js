@@ -32,10 +32,10 @@ function repo () {
   run('config', 'user.name', 'T')
   commit({ 'pr.txt': lines(), 'main.txt': 'old\n' })
   run('checkout', '-qb', 'pr')
-  return { run, commit, ...mergeCommands({ run, commit }), git: async (args) => run(...args) }
+  return { run, commit, ...commitCommands({ run, commit }), git: async (args) => run(...args) }
 }
 
-function mergeCommands ({ run, commit }) {
+function commitCommands ({ run, commit }) {
   const gitlink = (sha) => {
     run('update-index', '--add', '--cacheinfo', `160000,${sha},sub`)
     run('commit', '-qm', 'gitlink')
