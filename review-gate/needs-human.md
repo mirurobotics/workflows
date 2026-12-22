@@ -7,7 +7,7 @@ About Miru: a configuration management product for robotics teams. A Go backend 
 A human is needed when the PR does any of these:
 
 1. Changes who can access what: sign-in, sessions, SSO, invites, permissions, tenant isolation, secrets, tokens, or what an automation may merge or approve on GitHub.
-2. Changes money: billing, invoices, prices, plan limits.
+2. Changes money: billing, invoices, prices, plan limits, or how company finances are calculated.
 3. Changes stored data in a way that is hard to undo: schema, migrations, backfills, deletes, retention.
 4. Changes a contract others depend on: public API, webhooks, device or MQTT messages, CLI flags, on-device file formats.
 5. Changes how robots receive, apply or roll back deployments, or how the agent updates or recovers.
@@ -15,6 +15,7 @@ A human is needed when the PR does any of these:
 7. Adds a new dependency, service or vendor, or replaces or forks one.
 8. Makes a product or design decision that a person should make: new user-facing behavior, a new module, resource or abstraction that later work will copy, or a real choice between approaches.
 9. Changes production infrastructure: cloud resources, DNS, deploy pipelines.
+10. Changes what Miru tells the public about its prices, security, legal terms or customers, or publishes a blog post.
 
 If you are told the repo is an internal tool, apply only rules 1, 6 and 7. If none applies, no human is needed, even if the PR isn't in the list below.
 
