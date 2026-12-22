@@ -17,14 +17,10 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   const phase = env.PHASE
   const dir = path.join(env.GITHUB_WORKSPACE, 'ai-review-context')
   const history = path.join(env.GITHUB_WORKSPACE, 'ai-review-history')
-  fs.mkdirSync(dir, { recursive: true })
   fs.mkdirSync(history, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'pr-description.md'), `# ${pull.title}\n\n${pull.body ?? ''}\n`)
 
   git ??= gitClient({ exec, cwd: path.join(env.GITHUB_WORKSPACE, 'pr-head') })
-  const base = await mergeBase(git, pull.base.sha, env.SHA)
-  const { diff, files } = await changes(git, { from: base, to: env.SHA, attrs: base })
-  fs.writeFileSync(path.join(dir, 'pr.diff'), diff)
+  const { base, files } = await writePullContext({ git, dir, pull, sha: env.SHA })
 
   const resolved = await resolvedThreads(github, owner, repo, pull.number)
   const threads = await github.paginate(github.rest.pulls.listReviewComments, { owner, repo, pull_number: pull.number, per_page: 100 })
@@ -32,7 +28,7 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pull.number, per_page: 100 })
   fs.writeFileSync(path.join(history, 'conversation.md'), renderConversation(comments))
 
-  const summary = findSummary(comments, phase)
+  const summary = findSummary(comments, summaryPrefix(phase))
   core.setOutput('comment_id', summary.id)
 
   const delta = await deltaSinceLastReview({ git, phase, lastSha: summary.lastSha, sha: env.SHA, base })
@@ -44,6 +40,15 @@ async function collect ({ github, context, core, exec, env = process.env, git })
     core.info('Reviewing the whole PR')
   }
   return { files, delta }
+}
+
+async function writePullContext ({ git, dir, pull, sha }) {
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'pr-description.md'), `# ${pull.title}\n\n${pull.body ?? ''}\n`)
+  const base = await mergeBase(git, pull.base.sha, sha)
+  const { diff, files } = await changes(git, { from: base, to: sha, attrs: base })
+  fs.writeFileSync(path.join(dir, 'pr.diff'), diff)
+  return { base, files }
 }
 
 async function resolvedThreads (github, owner, repo, number) {
@@ -106,10 +111,9 @@ function renderConversation (comments) {
 // structure.
 const quote = (body) => (body ? body.split('\n').map((line) => '> ' + line).join('\n') : '')
 
-// The phase's summary comment, which each round edits, and the head it
-// last reviewed.
-function findSummary (comments, phase) {
-  const prefix = summaryPrefix(phase)
+// The summary comment with this prefix, which each round edits, and the
+// head it last reviewed.
+function findSummary (comments, prefix) {
   const mine = comments.filter((comment) => login(comment) === 'github-actions[bot]' && (comment.body ?? '').startsWith(prefix))
   const summary = mine[mine.length - 1]
   if (!summary) return { id: '', lastSha: '', body: '' }
@@ -124,4 +128,4 @@ async function deltaSinceLastReview ({ git, phase, lastSha, sha, base }) {
   return changes(git, { from: lastSha, to: sha, attrs: base })
 }
 
-export { collect, findSummary, quote, renderConversation, renderThreads }
+export { collect, findSummary, quote, renderConversation, renderThreads, writePullContext }
