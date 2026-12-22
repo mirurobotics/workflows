@@ -1,6 +1,7 @@
 const ALWAYS_HUMAN = [
   { area: 'CI and GitHub settings', pattern: /^\.github\/|(^|\/)action\.ya?ml$/ },
-  { area: 'agent and lint rules', pattern: /(^|\/)(CLAUDE|AGENTS)\.md$|(^|\/)\.claude\/|(^|\/)(\.golangci|gotools|eslint\.config|\.eslintrc|\.yamllint|\.?clippy|\.?rustfmt|\.redocly)[^/]*$|^(ai-review|review-gate)\/|^release-summary\/prompt\.md$/ },
+  { area: 'agent and lint rules', pattern: /(^|\/)(CLAUDE|AGENTS)\.md$|(^|\/)\.claude\/|(^|\/)(\.golangci|gotools|spectools|eslint\.config|\.eslintrc|\.yamllint|\.?clippy|\.?rustfmt|\.redocly)[^/]*$/ },
+  { area: 'review and check scripts', pattern: /^(ai-review|review-gate|pr-metadata|surface-lint|codeql-gate)\/|^release-summary\/prompt\.md$/ },
   { area: 'database schema', pattern: /\.sql$|(^|\/)migrations\// },
   { area: 'infrastructure', pattern: /\.tf(vars)?$|(^|\/)Dockerfile[^/]*$/ },
   { area: 'access and secrets', pattern: /(^|\/)\(?(o?auth|authn|authz|authentication|authorization|sso|workos|permissions?|(inbound_)?invites?|secrets?|scrts|crypt|provisioning)\)?[-/._]/i },
