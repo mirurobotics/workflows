@@ -16,18 +16,14 @@ async function collect ({ github, context, core, exec, env = process.env, git })
   const pull = context.payload.pull_request
   const dir = path.join(env.GITHUB_WORKSPACE, 'ai-review-context')
   const history = path.join(env.GITHUB_WORKSPACE, 'ai-review-history')
-  fs.mkdirSync(dir, { recursive: true })
   fs.mkdirSync(history, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'pr-description.md'), `# ${pull.title}\n\n${pull.body ?? ''}\n`)
 
   git ??= gitClient({ exec, cwd: path.join(env.GITHUB_WORKSPACE, 'pr-head') })
-  const base = await mergeBase(git, pull.base.sha, env.SHA)
-  const { diff, files } = await changes(git, { from: base, to: env.SHA, attrs: base })
-  fs.writeFileSync(path.join(dir, 'pr.diff'), diff)
+  const { base, files } = await writePullContext({ git, dir, pull, sha: env.SHA })
 
   const comments = await fetchAndWriteHistory(github, { owner, repo, number: pull.number, history })
 
-  const summary = findSummary(comments, env.PHASE)
+  const summary = findSummary(comments, summaryPrefix(env.PHASE))
   core.setOutput('comment_id', summary.id)
 
   const delta = await deltaSinceLastReview({ git, phase: env.PHASE, lastSha: summary.lastSha, sha: env.SHA, base })
@@ -39,6 +35,15 @@ async function collect ({ github, context, core, exec, env = process.env, git })
     core.info('Reviewing the whole PR')
   }
   return { files, delta }
+}
+
+async function writePullContext ({ git, dir, pull, sha }) {
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'pr-description.md'), `# ${pull.title}\n\n${pull.body ?? ''}\n`)
+  const base = await mergeBase(git, pull.base.sha, sha)
+  const { diff, files } = await changes(git, { from: base, to: sha, attrs: base })
+  fs.writeFileSync(path.join(dir, 'pr.diff'), diff)
+  return { base, files }
 }
 
 async function fetchAndWriteHistory (github, { owner, repo, number, history }) {
@@ -110,10 +115,9 @@ function renderConversation (comments) {
 // structure.
 const quote = (body) => (body ? body.split('\n').map((line) => '> ' + line).join('\n') : '')
 
-// The phase's summary comment, which each round edits, and the head it
-// last reviewed.
-function findSummary (comments, phase) {
-  const prefix = summaryPrefix(phase)
+// The summary comment with this prefix, which each round edits, and the
+// head it last reviewed.
+function findSummary (comments, prefix) {
   const mine = comments.filter((comment) => isSummary(comment, prefix))
   const summary = mine[mine.length - 1]
   if (!summary) return { id: '', lastSha: '', body: '' }
@@ -133,4 +137,4 @@ async function deltaSinceLastReview ({ git, phase, lastSha, sha, base }) {
   return changes(git, { from: lastSha, to: sha, attrs: base })
 }
 
-export { collect, findSummary, quote, renderConversation, renderThreads }
+export { collect, findSummary, quote, renderConversation, renderThreads, writePullContext }

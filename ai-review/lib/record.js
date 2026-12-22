@@ -38,7 +38,7 @@ async function record ({ github, context, core, env = process.env }) {
 async function recordDesign ({ github, context, env }) {
   const { summary } = parseResult(env.RESULT)
   if (!summary) throw new Error('design review produced no summary')
-  await upsertSummary(github, context, env, designBody({ sha: env.SHA, summary, url: runUrl(env) }))
+  await upsertSummary(github, context, env, env.COMMENT_ID, designBody({ sha: env.SHA, summary, url: runUrl(env) }))
 }
 
 async function recordVerdict ({ github, context, core, env }) {
@@ -48,7 +48,7 @@ async function recordVerdict ({ github, context, core, env }) {
 
   checkAngles(env, result.angles)
 
-  await upsertSummary(github, context, env, verdictBody({
+  await upsertSummary(github, context, env, env.COMMENT_ID, verdictBody({
     sha: env.SHA, verdict: result.verdict, summary: result.summary, findings: result.blocking_findings ?? [], url: runUrl(env)
   }))
   await setStatus(github, context, env, state, state === 'success' ? 'Approved by Claude' : 'Claude found blocking issues')
@@ -88,10 +88,10 @@ function carriedBody ({ body, lastSha, sha, url }) {
   return `${reviewed}Carried over to \`${sha.slice(0, 7)}\` ([run](${url}))\n${shaMarker(sha)}`
 }
 
-async function upsertSummary (github, context, env, body) {
+async function upsertSummary (github, context, env, commentId, body) {
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, body + '\n')
-  if (env.COMMENT_ID) {
-    const isUpdated = await github.rest.issues.updateComment({ ...context.repo, comment_id: Number(env.COMMENT_ID), body })
+  if (commentId) {
+    const isUpdated = await github.rest.issues.updateComment({ ...context.repo, comment_id: Number(commentId), body })
       .then(() => true, () => false)
     if (isUpdated) return
   }
@@ -106,4 +106,4 @@ async function setStatus (github, context, env, state, description) {
 
 const runUrl = (env) => `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
 
-export { angleNames, carried, carriedBody, designBody, pending, queued, record, verdictBody }
+export { angleNames, carried, carriedBody, designBody, parseResult, pending, queued, record, runUrl, upsertSummary, verdictBody }
