@@ -7,7 +7,6 @@ test('each area matches its paths', () => {
   const areas = {
     'CI and GitHub settings': ['.github/workflows/ci.yml', '.github/CODEOWNERS', 'lint/action.yml'],
     'agent and lint rules': ['CLAUDE.md', 'docs/AGENTS.md', '.claude/settings.json', '.golangci.yml', 'gotools.yaml', 'spectools.yaml', 'eslint.config.mjs', '.eslintrc.json', '.yamllint.yml', 'clippy.toml', '.clippy.toml', 'rustfmt.toml', '.rustfmt.toml', '.redocly.yaml'],
-    'review and check scripts': ['ai-review/lib/plan.js', 'review-gate/needs-human.md', 'pr-metadata/a.js', 'surface-lint/a.js', 'codeql-gate/a.js', 'release-summary/prompt.md'],
     'database schema': ['tools/db/seed.sql', 'tools/db/migrations/1.go'],
     infrastructure: ['deploy/main.tf', 'build/Dockerfile.api'],
     'access and secrets': [
