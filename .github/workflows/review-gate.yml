@@ -47,12 +47,13 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          PULL: ${{ github.event.pull_request.url }}
           APP: ${{ steps.app.outputs.app-slug }}
         run: |
-          enabled_by=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')
-          case "$enabled_by" in
-            "$APP" | "app/$APP" | "$APP[bot]") gh pr merge "$PR_URL" --disable-auto ;;
-          esac
+          enabled_by=$(gh api "$PULL" --jq '.auto_merge.enabled_by.login // ""')
+          if [ "$enabled_by" = "${APP}[bot]" ]; then
+            gh pr merge "$PR_URL" --disable-auto
+          fi
 
   comment:
     needs: hold
