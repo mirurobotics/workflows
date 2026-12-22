@@ -67,6 +67,7 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
+      FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
       INTERNAL_TOOL: ${{ inputs.internal-tool }}
       AUTO_MERGE: ${{ inputs.auto-merge }}
     steps:
@@ -76,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout PR head
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: env.FROM_FORK == 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}

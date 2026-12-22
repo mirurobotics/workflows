@@ -9,20 +9,19 @@ import { prepare } from './prepare.js'
 const HEAD = 'b'.repeat(40)
 const BASE = 'd'.repeat(40)
 const MERGE_BASE = 'e'.repeat(40)
-const REPO = { full_name: 'org/repo' }
 
-async function runPrepare ({ body = null, internalTool = 'false', headRepo = REPO, numstat = '1\t0\tsrc/a.ts\0' } = {}) {
+async function runPrepare ({ body = null, internalTool = 'false', fromFork = 'false', numstat = '1\t0\tsrc/a.ts\0' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prepare-'))
   const outputs = {}
   const core = { setOutput: (name, value) => { outputs[name] = value } }
-  const context = { payload: { pull_request: { title: 'T', body, head: { repo: headRepo }, base: { sha: BASE, repo: REPO } } } }
+  const context = { payload: { pull_request: { title: 'T', body, base: { sha: BASE } } } }
   const calls = []
   const git = async (args) => {
     calls.push(args)
     if (args[0] === 'merge-base') return `${MERGE_BASE}\n`
     return args.includes('--numstat') ? numstat : 'diff --git a/f b/f\n'
   }
-  await prepare({ context, core, git, env: { SHA: HEAD, INTERNAL_TOOL: internalTool, GITHUB_WORKSPACE: root } })
+  await prepare({ context, core, git, env: { SHA: HEAD, FROM_FORK: fromFork, INTERNAL_TOOL: internalTool, GITHUB_WORKSPACE: root } })
   const read = (file) => fs.readFileSync(path.join(root, 'review-gate-context', file), 'utf8')
   return { outputs, calls, read }
 }
@@ -59,15 +58,13 @@ test('Claude can only read, and must answer the schema', async () => {
   assert.deepEqual(schema.required, ['needs_human', 'rule', 'reason'])
 })
 
-test('a PR from a fork, even a deleted one, answers without Claude', async () => {
-  for (const headRepo of [{ full_name: 'stranger/repo' }, null]) {
-    const { outputs, calls } = await runPrepare({ internalTool: 'true', headRepo })
-    assert.deepEqual(JSON.parse(outputs.answer), {
-      needs_human: true, rule: null, reason: 'Comes from a fork. A human always reviews those.'
-    })
-    assert.equal(outputs.prompt, undefined)
-    assert.deepEqual(calls, [])
-  }
+test('a PR from a fork answers without git or Claude, even in an internal tool', async () => {
+  const { outputs, calls } = await runPrepare({ internalTool: 'true', fromFork: 'true' })
+  assert.deepEqual(JSON.parse(outputs.answer), {
+    needs_human: true, rule: null, reason: 'Comes from a fork. A human always reviews those.'
+  })
+  assert.equal(outputs.prompt, undefined)
+  assert.deepEqual(calls, [])
 })
 
 test('an always-human path answers without Claude, even in an internal tool', async () => {
