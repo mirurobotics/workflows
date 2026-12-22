@@ -1,0 +1,25 @@
+name: Review gate prepare
+description: >-
+  Internal to Miru. Collects the PR's description and diff, and gives Claude's prompt and
+  arguments.
+
+outputs:
+  prompt:
+    description: Where the rules and the PR's context are.
+    value: ${{ steps.prepare.outputs.prompt }}
+  claude-args:
+    description: Claude's tools, turn limit and answer schema.
+    value: ${{ steps.prepare.outputs.claude_args }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare
+      id: prepare
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const { prepare } = await import(`${process.env.ACTION_PATH}/../lib/prepare.js`)
+          await prepare({ context, core, exec })

@@ -23,6 +23,9 @@ jobs:
       - name: Test the AI review scripts
         run: node --test ai-review/lib/*.test.js
 
+      - name: Test the review gate scripts
+        run: node --test review-gate/lib/*.test.js
+
       - name: Test the PR metadata check
         run: node --test pr-metadata/*.test.js
 

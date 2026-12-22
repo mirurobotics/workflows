@@ -48,7 +48,7 @@ test('renderConversation quotes each comment, including a deleted account\'s', (
   )
 })
 
-test('findSummary takes the last bot summary of the phase and its last marker', () => {
+test('findSummary takes the last bot summary with the prefix and its last marker', () => {
   const bot = { login: 'github-actions[bot]' }
   const comments = [
     { id: 1, user: bot, body: `### AI review: old\n<!-- ai-review sha=${SHA_A} -->` },
@@ -56,9 +56,9 @@ test('findSummary takes the last bot summary of the phase and its last marker', 
     { id: 3, user: bot, body: `### AI review: new\n<!-- ai-review sha=${SHA_C} -->\n<!-- ai-review sha=${SHA_B} -->` },
     { id: 4, user: bot, body: '### AI design review: x' }
   ]
-  assert.deepEqual(findSummary(comments, 'review'), { id: '3', lastSha: SHA_B, body: comments[2].body })
-  assert.deepEqual(findSummary(comments, 'design'), { id: '4', lastSha: '', body: comments[3].body })
-  assert.deepEqual(findSummary([], 'review'), { id: '', lastSha: '', body: '' })
+  assert.deepEqual(findSummary(comments, '### AI review:'), { id: '3', lastSha: SHA_B, body: comments[2].body })
+  assert.deepEqual(findSummary(comments, '### AI design review:'), { id: '4', lastSha: '', body: comments[3].body })
+  assert.deepEqual(findSummary([], '### AI review:'), { id: '', lastSha: '', body: '' })
 })
 
 async function runCollect ({ phase = 'review', issueComments, ...gitOpts } = {}) {
@@ -135,4 +135,10 @@ test('collect reviews the whole PR after a force-push or in design', async () =>
     assert.equal(result.delta, null, JSON.stringify(opts))
     assert.equal(read('ai-review-context/delta.diff'), null)
   }
+})
+
+test('collect picks the summary of its own phase', async () => {
+  const design = { id: 8, user: { login: 'github-actions[bot]' }, body: '### AI design review: x' }
+  const { outputs } = await runCollect({ phase: 'design', issueComments: [design, ...summary] })
+  assert.equal(outputs.comment_id, '8')
 })

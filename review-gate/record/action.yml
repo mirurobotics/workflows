@@ -1,0 +1,22 @@
+name: Review gate record
+description: >-
+  Internal to Miru. Keeps one comment on the PR saying whether it needs a human. Says it
+  does when Claude gave no answer.
+
+inputs:
+  result:
+    description: The Claude session's structured output. Empty when Claude failed.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Record
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        RESULT: ${{ inputs.result }}
+      with:
+        script: |
+          const { record } = await import(`${process.env.ACTION_PATH}/../lib/record.js`)
+          await record({ github, context, core })

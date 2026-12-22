@@ -1,0 +1,94 @@
+name: Review Gate
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label
+        type: string
+        default: ubuntu-latest
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Anthropic API key. Set this or CLAUDE_CODE_OAUTH_TOKEN.
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Claude Code OAuth token from `claude setup-token` (Pro/Max/Team plans).
+        required: false
+      AGENTS_READ_TOKEN:
+        description: Read access to mirurobotics/agents, for the rules.
+        required: true
+
+env:
+  RULES_REF: 8facbc05f42ab60cffdbc586c4a607e7851b5f31
+
+jobs:
+  comment:
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 20
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr-head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout review gate scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: review-gate-src
+          sparse-checkout: |
+            ai-review
+            review-gate
+          persist-credentials: false
+
+      - name: Checkout rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mirurobotics/agents
+          ref: ${{ env.RULES_REF }}
+          token: ${{ secrets.AGENTS_READ_TOKEN }}
+          path: review-gate-rules
+          sparse-checkout: review-gate
+          persist-credentials: false
+
+      - name: Prepare
+        id: prepare
+        uses: ./review-gate-src/review-gate/prepare
+
+      - name: Claude
+        id: claude
+        timeout-minutes: 15
+        uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: "dependabot[bot],stlc-sealback-bot[bot],cursor[bot]"
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: |
+            --model claude-opus-5-6
+            --effort low
+            --add-dir pr-head
+            ${{ steps.prepare.outputs.claude-args }}
+
+      - name: Record
+        if: ${{ !cancelled() }}
+        uses: ./review-gate-src/review-gate/record
+        with:
+          result: ${{ steps.claude.outputs.structured_output }}
