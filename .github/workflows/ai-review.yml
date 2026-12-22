@@ -19,11 +19,11 @@ on:
       model:
         description: Claude model used for the review
         type: string
-        default: claude-opus-5-5
+        default: claude-opus-5-6
       effort:
         description: Claude effort level (low, medium, high, xhigh, max)
         type: string
-        default: high
+        default: low
     secrets:
       ANTHROPIC_API_KEY:
         description: Anthropic API key. Set this or CLAUDE_CODE_OAUTH_TOKEN.
