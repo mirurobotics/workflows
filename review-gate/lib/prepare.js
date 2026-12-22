@@ -35,7 +35,7 @@ async function prepare ({ context, core, exec, env = process.env, git }) {
   const { files } = await writePullContext({ git, dir, pull: context.payload.pull_request, sha: env.SHA })
   const match = findAlwaysHuman(files)
   if (match) {
-    core.setOutput('answer', JSON.stringify({ needs_human: true, rule: null, reason: `Changes \`${match.name}\`: ${match.area} always need a human.` }))
+    core.setOutput('answer', JSON.stringify({ needs_human: true, rule: null, reason: `Changes \`${match.name.replace(/[`\r\n]/g, '?')}\`. A human always reviews ${match.area}.` }))
     return
   }
   const facts = env.INTERNAL_TOOL === 'true' ? [INTERNAL_TOOL] : []

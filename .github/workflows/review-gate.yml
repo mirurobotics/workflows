@@ -8,7 +8,7 @@ on:
         type: string
         default: ubuntu-latest
       internal-tool:
-        description: Whether the repo is an internal tool with no customers or customer data, so fewer rules apply
+        description: Whether the repo is an internal tool with no customers or customer data, so Claude applies fewer rules. Paths that always need a human still do.
         type: boolean
         default: false
     secrets:
@@ -21,7 +21,7 @@ on:
 
 jobs:
   comment:
-    if: ${{ !github.event.pull_request.draft }}
+    if: github.event.pull_request && !github.event.pull_request.draft
     timeout-minutes: 20
     runs-on: ${{ inputs.runs-on }}
     permissions:

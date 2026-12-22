@@ -6,11 +6,15 @@ import { findAlwaysHuman } from './paths.js'
 test('each area matches its paths', () => {
   const areas = {
     'CI and GitHub settings': ['.github/workflows/ci.yml', '.github/CODEOWNERS', 'lint/action.yml'],
-    'agent and lint rules': ['CLAUDE.md', 'docs/AGENTS.md', '.claude/settings.json', '.golangci.yml', 'gotools.yaml', 'eslint.config.mjs'],
+    'agent and lint rules': ['CLAUDE.md', 'docs/AGENTS.md', '.claude/settings.json', '.golangci.yml', 'gotools.yaml', 'eslint.config.mjs', '.eslintrc.json', '.yamllint.yml', 'clippy.toml', 'rustfmt.toml', 'ai-review/prompts/design.md', 'review-gate/needs-human.md'],
     'database schema': ['tools/db/seed.sql', 'tools/db/migrations/1.go'],
     infrastructure: ['deploy/main.tf', 'build/Dockerfile.api'],
-    'access and secrets': ['internal/authz/scopes/a.go', 'src/app/(authn)/page.tsx', 'src/invites.ts', 'daemon/src/crypt/rsa.rs'],
-    money: ['internal/billing/plan.go', 'src/stripe.ts']
+    'access and secrets': [
+      'src/auth.ts', 'src/oauth/a.ts', 'src/app/(authn)/page.tsx', 'internal/authz/scopes/a.go', 'src/authentication/a.ts', 'src/authorization/a.ts',
+      'src/sso/a.ts', 'src/workos.ts', 'src/Permission.go', 'src/permissions/a.go', 'src/invite.go', 'src/invites.ts', 'src/inbound_invites/a.go',
+      'src/secret.go', 'src/secrets/a.go', 'src/scrts/a.go', 'daemon/src/crypt/rsa.rs', 'src/provisioning/a.rs'
+    ],
+    money: ['internal/billing/plan.go', 'src/components/Billing.tsx', 'src/invoice.go', 'src/invoices/a.go', 'src/stripe.ts']
   }
   for (const [area, names] of Object.entries(areas)) {
     for (const name of names) assert.deepEqual(findAlwaysHuman([{ filename: name }]), { area, name })

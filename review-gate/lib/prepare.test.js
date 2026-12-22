@@ -39,9 +39,10 @@ test('a PR with no body still gets a description', async () => {
   assert.equal(read('pr-description.md'), '# T\n\n\n')
 })
 
-test('the prompt starts with the rules', async () => {
+test('the prompt starts with the rules and says where the PR is', async () => {
   const { outputs } = await runPrepare()
   assert.match(outputs.prompt, /^# When a PR needs a human\n/)
+  for (const file of ['pr-description.md', 'pr.diff']) assert.ok(outputs.prompt.includes(`./review-gate-context/${file}`), file)
   assert.equal(outputs.answer, undefined)
 })
 
@@ -64,7 +65,17 @@ test('Claude can only read, and must answer the schema', async () => {
 test('an always-human path answers without Claude', async () => {
   const { outputs } = await runPrepare({ numstat: '1\t0\t.github/workflows/ci.yml\0' })
   assert.deepEqual(JSON.parse(outputs.answer), {
-    needs_human: true, rule: null, reason: 'Changes `.github/workflows/ci.yml`: CI and GitHub settings always need a human.'
+    needs_human: true, rule: null, reason: 'Changes `.github/workflows/ci.yml`. A human always reviews CI and GitHub settings.'
   })
   assert.equal(outputs.prompt, undefined)
+})
+
+test('an always-human path wins in an internal tool', async () => {
+  const { outputs } = await runPrepare({ internalTool: 'true', numstat: '1\t0\tdb/a.sql\0' })
+  assert.equal(JSON.parse(outputs.answer).needs_human, true)
+})
+
+test('a file name cannot break out of its code span', async () => {
+  const { outputs } = await runPrepare({ numstat: '1\t0\tdb/a`\n@b.sql\0' })
+  assert.equal(JSON.parse(outputs.answer).reason, 'Changes `db/a??@b.sql`. A human always reviews database schema.')
 })

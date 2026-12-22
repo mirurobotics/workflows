@@ -1,10 +1,10 @@
 const ALWAYS_HUMAN = [
   { area: 'CI and GitHub settings', pattern: /^\.github\/|(^|\/)action\.ya?ml$/ },
-  { area: 'agent and lint rules', pattern: /(^|\/)(CLAUDE|AGENTS)\.md$|(^|\/)\.claude\/|(^|\/)(\.golangci|gotools|eslint\.config|\.eslintrc)[^/]*$/ },
+  { area: 'agent and lint rules', pattern: /(^|\/)(CLAUDE|AGENTS)\.md$|(^|\/)\.claude\/|(^|\/)(\.golangci|gotools|eslint\.config|\.eslintrc|\.yamllint|clippy|rustfmt)[^/]*$|^(ai-review\/prompts|review-gate)\// },
   { area: 'database schema', pattern: /\.sql$|(^|\/)migrations\// },
   { area: 'infrastructure', pattern: /\.tf(vars)?$|(^|\/)Dockerfile[^/]*$/ },
-  { area: 'access and secrets', pattern: /(^|\/)\(?(auth|authn|authz|sso|workos|permissions|invites|inbound_invites|secrets?|scrts|crypt|provisioning)\)?[-/._]/ },
-  { area: 'money', pattern: /(^|\/)(billing|invoices?|stripe)[-/._]/ }
+  { area: 'access and secrets', pattern: /(^|\/)\(?(o?auth|authn|authz|authentication|authorization|sso|workos|permissions?|(inbound_)?invites?|secrets?|scrts|crypt|provisioning)\)?[-/._]/i },
+  { area: 'money', pattern: /(^|\/)(billing|invoices?|stripe)[-/._]/i }
 ]
 
 function findAlwaysHuman (files) {
