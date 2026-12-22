@@ -13,7 +13,7 @@ const BOT = { login: 'github-actions[bot]' }
 test('commentBody gives the verdict, the reason and the rule', () => {
   assert.equal(
     commentBody({ needs_human: true, rule: 7, reason: 'Adds a dependency.', sha: SHA, url: URL }),
-    `### Review gate: human needed for \`fffffff\`\n\nAdds a dependency. (rule 7)\n\nTrial: this comment approves nothing, and a human still reviews every PR.\n\n[Run](${URL})`
+    `### Review gate: needs human for \`fffffff\`\n\nAdds a dependency. (rule 7)\n\nTrial: this comment approves nothing, and a human still reviews every PR.\n\n[Run](${URL})`
   )
 })
 
@@ -23,14 +23,26 @@ test('commentBody cites no rule when none applies', () => {
   }
 })
 
-async function runRecord ({ result, comments = [] }) {
+async function runRecord ({ result, comments = [], removeStatus }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
   const calls = []
   const listed = []
+  const labels = []
   const call = (name) => async (args) => { calls.push([name, args]) }
   const github = {
     paginate: async (_, args) => { listed.push(args.issue_number); return comments },
-    rest: { issues: { listComments: () => {}, updateComment: call('update'), createComment: call('create') } }
+    rest: {
+      issues: {
+        listComments: () => {},
+        updateComment: call('update'),
+        createComment: call('create'),
+        addLabels: async (args) => { labels.push(['add', args.issue_number, ...args.labels]) },
+        removeLabel: async (args) => {
+          labels.push(['remove', args.issue_number, args.name])
+          if (removeStatus) throw Object.assign(new Error('failed'), { status: removeStatus })
+        }
+      }
+    }
   }
   const warnings = []
   const env = {
@@ -38,7 +50,7 @@ async function runRecord ({ result, comments = [] }) {
     GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1'
   }
   await record({ github, context: { repo: { owner: 'o', repo: 'r' } }, core: { warning: (message) => warnings.push(message) }, env })
-  return { calls, listed, warnings, summary: fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') }
+  return { calls, labels, listed, warnings, summary: fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') }
 }
 
 const notNeeded = JSON.stringify({ needs_human: false, rule: null, reason: 'Moves a function.' })
@@ -46,22 +58,34 @@ const notNeeded = JSON.stringify({ needs_human: false, rule: null, reason: 'Move
 test('the first answer creates the comment', async () => {
   const { calls, warnings, summary } = await runRecord({ result: notNeeded })
   assert.deepEqual(calls.map(([name, args]) => [name, args.issue_number]), [['create', 5]])
-  assert.match(calls[0][1].body, /^### Review gate: human not needed for `fffffff`\n\nMoves a function\.\n/)
+  assert.match(calls[0][1].body, /^### Review gate: no human needed for `fffffff`\n\nMoves a function\.\n/)
   assert.equal(summary, calls[0][1].body + '\n')
   assert.deepEqual(warnings, [])
 })
 
 test('an answer that needs a human keeps its reason and rule', async () => {
   const { calls, warnings } = await runRecord({ result: JSON.stringify({ needs_human: true, rule: 7, reason: 'Adds a dependency.' }) })
-  assert.match(calls[0][1].body, /^### Review gate: human needed for `fffffff`\n\nAdds a dependency\. \(rule 7\)\n/)
+  assert.match(calls[0][1].body, /^### Review gate: needs human for `fffffff`\n\nAdds a dependency\. \(rule 7\)\n/)
   assert.deepEqual(warnings, [])
+})
+
+test('the label follows the answer, whether or not the other one was there', async () => {
+  const needed = JSON.stringify({ needs_human: true, rule: null, reason: 'Unsure.' })
+  for (const removeStatus of [undefined, 404]) {
+    assert.deepEqual((await runRecord({ result: needed, removeStatus })).labels, [['remove', 5, 'no human needed'], ['add', 5, 'needs human']])
+    assert.deepEqual((await runRecord({ result: notNeeded, removeStatus })).labels, [['remove', 5, 'needs human'], ['add', 5, 'no human needed']])
+  }
+})
+
+test('an old label that cannot be removed fails the step', async () => {
+  await assert.rejects(runRecord({ result: notNeeded, removeStatus: 500 }), /failed/)
 })
 
 test('later answers edit the bot\'s own comment', async () => {
   const comments = [
-    { id: 1, user: { login: 'mallory' }, body: '### Review gate: human not needed' },
+    { id: 1, user: { login: 'mallory' }, body: '### Review gate: no human needed' },
     { id: 2, user: BOT, body: '### AI review: approve' },
-    { id: 3, user: BOT, body: '### Review gate: human needed' }
+    { id: 3, user: BOT, body: '### Review gate: needs human' }
   ]
   const { calls, listed } = await runRecord({ result: notNeeded, comments })
   assert.deepEqual(listed, [5])
@@ -71,8 +95,9 @@ test('later answers edit the bot\'s own comment', async () => {
 
 test('a human is needed when Claude gives no usable answer', async () => {
   for (const result of ['', 'not json', '{"needs_human":"false","rule":null,"reason":"x"}', '{"needs_human":false,"rule":null}', '{"needs_human":false,"rule":1,"reason":"x"}']) {
-    const { calls, warnings } = await runRecord({ result })
-    assert.match(calls[0][1].body, /^### Review gate: human needed for `fffffff`\n\nThe check gave no usable answer/)
+    const { calls, labels, warnings } = await runRecord({ result })
+    assert.deepEqual(labels.at(-1), ['add', 5, 'needs human'])
+    assert.match(calls[0][1].body, /^### Review gate: needs human for `fffffff`\n\nThe check gave no usable answer/)
     assert.equal(warnings.length, 1)
   }
 })

@@ -2,6 +2,8 @@ import { findSummary } from '../../ai-review/lib/collect.js'
 import { parseResult, runUrl, upsertSummary } from '../../ai-review/lib/record.js'
 
 const PREFIX = '### Review gate:'
+const NEEDS_HUMAN = 'needs human'
+const NO_HUMAN = 'no human needed'
 const UNANSWERED = { needs_human: true, rule: null, reason: 'The check gave no usable answer.' }
 const FOOTER = 'Trial: this comment approves nothing, and a human still reviews every PR.'
 
@@ -9,8 +11,11 @@ async function record ({ github, context, core, env = process.env }) {
   const result = parseResult(env.RESULT)
   const isAnswered = isUsable(result)
   if (!isAnswered) core.warning('The review gate gave no usable answer; see the Claude step')
-  const body = commentBody({ ...(isAnswered ? result : UNANSWERED), sha: env.SHA, url: runUrl(env) })
-  const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: Number(env.PR_NUMBER), per_page: 100 })
+  const answer = isAnswered ? result : UNANSWERED
+  const pull = { ...context.repo, issue_number: Number(env.PR_NUMBER) }
+  await swapLabel(github, pull, answer.needs_human)
+  const body = commentBody({ ...answer, sha: env.SHA, url: runUrl(env) })
+  const comments = await github.paginate(github.rest.issues.listComments, { ...pull, per_page: 100 })
   await upsertSummary(github, context, env, findSummary(comments, PREFIX).id, body)
 }
 
@@ -18,8 +23,16 @@ function isUsable ({ needs_human: needsHuman, rule, reason }) {
   return Boolean(reason) && (needsHuman === true || (needsHuman === false && rule === null))
 }
 
+async function swapLabel (github, pull, needsHuman) {
+  const [added, removed] = needsHuman ? [NEEDS_HUMAN, NO_HUMAN] : [NO_HUMAN, NEEDS_HUMAN]
+  await github.rest.issues.removeLabel({ ...pull, name: removed }).catch((error) => {
+    if (error.status !== 404) throw error
+  })
+  await github.rest.issues.addLabels({ ...pull, labels: [added] })
+}
+
 function commentBody ({ needs_human: needsHuman, rule, reason, sha, url }) {
-  const verdict = needsHuman ? 'human needed' : 'human not needed'
+  const verdict = needsHuman ? NEEDS_HUMAN : NO_HUMAN
   const cited = rule != null ? ` (rule ${rule})` : ''
   return `${PREFIX} ${verdict} for \`${sha.slice(0, 7)}\`\n\n${reason}${cited}\n\n${FOOTER}\n\n[Run](${url})`
 }
