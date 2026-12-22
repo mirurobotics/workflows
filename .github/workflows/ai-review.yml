@@ -181,7 +181,8 @@ jobs:
       # skips Claude and Record. Otherwise the description, the diff,
       # earlier review rounds and the summary comment to edit
       # (ai-review/lib/collect.js), then the phase's prompt, Claude
-      # arguments and reviewers (ai-review/lib/plan.js). Fetched here so Claude never gets a token that can post statuses.
+      # arguments and reviewers (ai-review/lib/plan.js). Fetched here so
+      # Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
         uses: ./ai-review-src/ai-review/prepare
