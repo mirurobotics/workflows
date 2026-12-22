@@ -56,7 +56,18 @@ function capFileDiffs (diff) {
     .join('')
 }
 
+async function ownChanges (git, base, head) {
+  const from = await onlyMergeBase(git, base, head)
+  return git(['diff', '--raw', '--no-abbrev', '--no-renames', '--ignore-submodules=none', from, head])
+}
+
 const mergeBase = async (git, a, b) => (await git(['merge-base', a, b])).trim()
+
+async function onlyMergeBase (git, a, b) {
+  const bases = (await git(['merge-base', '--all', a, b])).trim().split('\n')
+  if (bases.length !== 1) throw new Error(`${b.slice(0, 7)} has ${bases.length} merge bases with ${a.slice(0, 7)}`)
+  return bases[0]
+}
 
 // False when a isn't an ancestor of b, or isn't in the clone.
 async function isAncestor (git, a, b) {
@@ -68,4 +79,4 @@ async function isAncestor (git, a, b) {
   }
 }
 
-export { capFileDiffs, changes, gitClient, isAncestor, mergeBase, parseNumstat }
+export { capFileDiffs, changes, gitClient, isAncestor, mergeBase, ownChanges, parseNumstat }

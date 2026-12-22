@@ -12,10 +12,14 @@
 # review below, where an open high-severity design thread blocks until
 # it is fixed or answered with a reason.
 #
-# Each push, one Claude session runs read-only reviewer sub-agents: one
-# for a small change, three in parallel (correctness, safety, quality)
-# for a larger one, and a design reviewer whose high-severity findings
-# block. It then checks their findings
+# A push that leaves the PR's own changes as Claude last approved them,
+# such as a merge of the base branch, keeps the approval without a new
+# review.
+#
+# On any other push, one Claude session runs read-only reviewer
+# sub-agents: one for a small change, three in parallel (correctness,
+# safety, quality) for a larger one, and a design reviewer whose
+# high-severity findings block. It then checks their findings
 # against the code, posts the ones that hold up and sets the verdict.
 # Each PR gets one summary comment, edited every round. It records the
 # head it reviewed, so later rounds review and post nits only on what
@@ -173,10 +177,11 @@ jobs:
           path: miru-internal
           persist-credentials: false
 
-      # The description, the diff, earlier review rounds and the summary
-      # comment to edit (ai-review/lib/collect.js), then the phase's prompt,
-      # Claude arguments and reviewers (ai-review/lib/plan.js). Fetched here
-      # so Claude never gets a token that can post statuses.
+      # Carries an approval over when it can (ai-review/lib/carry.js), and
+      # skips Claude and Record. Otherwise the description, the diff,
+      # earlier review rounds and the summary comment to edit
+      # (ai-review/lib/collect.js), then the phase's prompt, Claude
+      # arguments and reviewers (ai-review/lib/plan.js). Fetched here so Claude never gets a token that can post statuses.
       - name: Prepare review
         id: prepare
         uses: ./ai-review-src/ai-review/prepare
@@ -186,6 +191,7 @@ jobs:
       # status if the session hangs.
       - name: Claude
         id: claude
+        if: steps.prepare.outputs.carried != 'true'
         timeout-minutes: 80
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         env:
@@ -212,7 +218,7 @@ jobs:
       # Edits the phase's summary comment and, for the required review,
       # sets the status (ai-review/lib/record.js).
       - name: Record
-        if: always()
+        if: always() && steps.prepare.outputs.carried != 'true'
         uses: ./ai-review-src/ai-review/record
         with:
           result: ${{ steps.claude.outputs.structured_output }}

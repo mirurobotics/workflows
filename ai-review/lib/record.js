@@ -16,6 +16,13 @@ const pending = ({ github, context, env = process.env }) =>
 const queued = ({ github, context, env = process.env }) =>
   setStatus(github, context, env, 'success', 'Reviewed before it joined the merge queue')
 
+async function carried ({ github, context, env = process.env, summary }) {
+  await setStatus(github, context, env, 'success', 'Approved by Claude; the PR\'s own changes are the same since')
+  await github.rest.issues.updateComment({
+    ...context.repo, comment_id: Number(summary.id), body: summary.body.replaceAll(shaMarker(summary.lastSha), shaMarker(env.SHA))
+  })
+}
+
 // Fail closed: any error, timeout, missing angle or missing verdict
 // leaves the required status non-green.
 async function record ({ github, context, core, env = process.env }) {
@@ -90,4 +97,4 @@ async function setStatus (github, context, env, state, description) {
 
 const runUrl = (env) => `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
 
-export { angleNames, designBody, pending, queued, record, verdictBody }
+export { angleNames, carried, designBody, pending, queued, record, verdictBody }
