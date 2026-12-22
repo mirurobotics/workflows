@@ -56,9 +56,9 @@ test('findSummary takes the last bot summary of the phase and its last marker', 
     { id: 3, user: bot, body: `### AI review: new\n<!-- ai-review sha=${SHA_C} -->\n<!-- ai-review sha=${SHA_B} -->` },
     { id: 4, user: bot, body: '### AI design review: x' }
   ]
-  assert.deepEqual(findSummary(comments, 'review'), { id: '3', lastSha: SHA_B })
-  assert.deepEqual(findSummary(comments, 'design'), { id: '4', lastSha: '' })
-  assert.deepEqual(findSummary([], 'review'), { id: '', lastSha: '' })
+  assert.deepEqual(findSummary(comments, 'review'), { id: '3', lastSha: SHA_B, body: comments[2].body })
+  assert.deepEqual(findSummary(comments, 'design'), { id: '4', lastSha: '', body: comments[3].body })
+  assert.deepEqual(findSummary([], 'review'), { id: '', lastSha: '', body: '' })
 })
 
 async function runCollect ({ phase = 'review', issueComments, ...gitOpts } = {}) {

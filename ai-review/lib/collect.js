@@ -112,8 +112,8 @@ function findSummary (comments, phase) {
   const prefix = summaryPrefix(phase)
   const mine = comments.filter((comment) => login(comment) === 'github-actions[bot]' && (comment.body ?? '').startsWith(prefix))
   const summary = mine[mine.length - 1]
-  if (!summary) return { id: '', lastSha: '' }
-  return { id: String(summary.id), lastSha: lastReviewedSha(summary.body ?? '') }
+  if (!summary) return { id: '', lastSha: '', body: '' }
+  return { id: String(summary.id), lastSha: lastReviewedSha(summary.body), body: summary.body }
 }
 
 const login = (comment) => comment.user?.login ?? 'null'

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { angleNames, designBody, pending, queued, record, verdictBody } from './record.js'
+import { angleNames, carriedBody, designBody, pending, queued, record, verdictBody } from './record.js'
 
 const SHA = 'f'.repeat(40)
 const URL = 'https://github.com/o/r/actions/runs/1'
@@ -26,6 +26,15 @@ test('designBody ends with the advisory footer', () => {
 
 test('angleNames strips paths and extensions, then sorts and dedupes', () => {
   assert.deepEqual(angleNames(['quality.md', './ai-review-context/angles/correctness.md', 'safety', 'quality']), ['correctness', 'quality', 'safety'])
+})
+
+test('carriedBody names only the newest head it carried to', () => {
+  const reviewed = verdictBody({ sha: 'a'.repeat(40), verdict: 'approve', summary: 'Fine.', findings: [], url: URL })
+  const once = carriedBody({ body: reviewed, lastSha: 'a'.repeat(40), sha: 'b'.repeat(40), url: 'https://example.com/1' })
+  assert.equal(
+    carriedBody({ body: once, lastSha: 'b'.repeat(40), sha: SHA, url: URL }),
+    `### AI review: approve for \`aaaaaaa\`\n\nFine.\n\n[Review run](${URL})\nCarried over to \`fffffff\` ([run](${URL}))\n<!-- ai-review sha=${SHA} -->`
+  )
 })
 
 async function runRecord ({ phase = 'review', result, angles = ['review'], commentId = '7', updateFails = false }) {

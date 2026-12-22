@@ -8,8 +8,8 @@ const summaryPrefix = (phase) => PREFIXES[phase]
 
 const shaMarker = (sha) => `<!-- ai-review sha=${sha} -->`
 
-// The head a summary last reviewed. The last marker wins, since the
-// model writes the text above it.
+// The head a summary last reviewed or carried over to. The last marker
+// wins, since the model writes the text above it.
 function lastReviewedSha (body) {
   const marks = [...body.matchAll(SHA_MARKER)]
   return marks.length ? marks[marks.length - 1][1] : ''
