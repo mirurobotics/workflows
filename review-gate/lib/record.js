@@ -6,7 +6,7 @@ const NEEDS_HUMAN = 'needs human'
 const NO_HUMAN = 'no human needed'
 const UNANSWERED = { needs_human: true, rule: null, reason: 'The check gave no usable answer.' }
 const TRIAL = 'Trial: this comment approves nothing, and a human still reviews every PR.'
-const MERGES = 'This PR merges without a human review once its checks pass.'
+const PASSES = 'The gate asks for no human review of this PR.'
 const WAITS = 'This PR waits for a human review.'
 
 async function record ({ github, context, core, env = process.env }) {
@@ -37,7 +37,7 @@ async function swapLabel (github, pull, needsHuman) {
 function commentBody ({ needs_human: needsHuman, rule, reason, sha, url, isAutoMerge }) {
   const verdict = needsHuman ? NEEDS_HUMAN : NO_HUMAN
   const cited = rule != null ? ` (rule ${rule})` : ''
-  const outcome = needsHuman ? WAITS : MERGES
+  const outcome = needsHuman ? WAITS : PASSES
   return `${PREFIX} ${verdict} for \`${sha.slice(0, 7)}\`\n\n${reason}${cited}\n\n${isAutoMerge ? outcome : TRIAL}\n\n[Run](${url})`
 }
 

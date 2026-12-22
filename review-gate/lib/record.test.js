@@ -93,9 +93,11 @@ test('with auto-merge the comment says what happens next', async () => {
   const waits = await runRecord({ result: needed, autoMerge: 'true' })
   assert.match(waits.calls[0][1].body, /waits for a human review/)
   assert.equal(waits.outputs.needs_human, true)
-  const merges = await runRecord({ result: notNeeded, autoMerge: 'true' })
-  assert.match(merges.calls[0][1].body, /merges without a human review once its checks pass/)
-  assert.equal(merges.outputs.needs_human, false)
+  const passes = await runRecord({ result: notNeeded, autoMerge: 'true' })
+  assert.match(passes.calls[0][1].body, /asks for no human review of this PR/)
+  assert.equal(passes.outputs.needs_human, false)
+  const trial = await runRecord({ result: notNeeded, autoMerge: 'false' })
+  assert.match(trial.calls[0][1].body, /Trial: this comment approves nothing/)
 })
 
 test('later answers edit the bot\'s own comment', async () => {
