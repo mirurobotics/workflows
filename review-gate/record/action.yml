@@ -1,7 +1,5 @@
 name: Review gate record
-description: >-
-  Internal to Miru. Keeps one comment on the PR saying whether it needs a human. Says it
-  does when Claude gave no answer.
+description: Internal to Miru. Comments whether the PR needs a human, which it does when Claude gave no answer.
 
 inputs:
   result:

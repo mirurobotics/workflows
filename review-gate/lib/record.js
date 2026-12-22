@@ -15,8 +15,7 @@ async function record ({ github, context, core, env = process.env }) {
 }
 
 function isUsable ({ needs_human: needsHuman, rule, reason }) {
-  if (!reason) return false
-  return needsHuman === true || (needsHuman === false && rule === null)
+  return Boolean(reason) && (needsHuman === true || (needsHuman === false && rule === null))
 }
 
 function commentBody ({ needs_human: needsHuman, rule, reason, sha, url }) {
