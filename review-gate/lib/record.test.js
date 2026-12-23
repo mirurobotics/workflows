@@ -27,25 +27,7 @@ async function runRecord ({ result, comments = [], removeStatus, addStatus, auto
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
   const listed = []
   const labels = []
-  const call = (name) => async (args) => { calls.push([name, args]) }
-  const github = {
-    paginate: async (_, args) => { listed.push(args.issue_number); return comments },
-    rest: {
-      issues: {
-        listComments: () => {},
-        updateComment: call('update'),
-        createComment: call('create'),
-        addLabels: async (args) => {
-          if (addStatus) throw new Error('failed')
-          labels.push(['add', args.issue_number, ...args.labels])
-        },
-        removeLabel: async (args) => {
-          labels.push(['remove', args.issue_number, args.name])
-          if (removeStatus) throw Object.assign(new Error('failed'), { status: removeStatus })
-        }
-      }
-    }
-  }
+  const github = fakeGithub({ comments, removeStatus, addStatus, calls, labels, listed })
   const warnings = []
   const outputs = {}
   const env = {
@@ -54,6 +36,35 @@ async function runRecord ({ result, comments = [], removeStatus, addStatus, auto
   }
   await record({ github, context: { repo: { owner: 'o', repo: 'r' } }, core: { warning: (message) => warnings.push(message), setOutput: (name, value) => { outputs[name] = value } }, env })
   return { calls, labels, listed, outputs, warnings, summary: fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') }
+}
+
+function fakeGithub ({ comments, removeStatus, addStatus, calls, labels, listed }) {
+  const call = (name) => async (args) => { calls.push([name, args]) }
+  return {
+    paginate: async (_, args) => { listed.push(args.issue_number); return comments },
+    rest: {
+      issues: {
+        listComments: () => {},
+        updateComment: call('update'),
+        createComment: call('create'),
+        addLabels: async (args) => {
+          if (addStatus) throw new LabelError(addStatus)
+          labels.push(['add', args.issue_number, ...args.labels])
+        },
+        removeLabel: async (args) => {
+          labels.push(['remove', args.issue_number, args.name])
+          if (removeStatus) throw new LabelError(removeStatus)
+        }
+      }
+    }
+  }
+}
+
+class LabelError extends Error {
+  constructor (status) {
+    super(`label change failed with ${status}`)
+    this.status = status
+  }
 }
 
 const notNeeded = JSON.stringify({ needs_human: false, rule: null, reason: 'Moves a function.' })
@@ -83,7 +94,7 @@ test('the label follows the answer, whether or not the other one was there', asy
 test('a label that cannot change fails the step after the comment', async () => {
   for (const failure of [{ removeStatus: 500 }, { removeStatus: 404, addStatus: 422 }]) {
     const calls = []
-    await assert.rejects(runRecord({ result: notNeeded, calls, ...failure }), /failed/)
+    await assert.rejects(runRecord({ result: notNeeded, calls, ...failure }), LabelError)
     assert.equal(calls.length, 1)
   }
 })
