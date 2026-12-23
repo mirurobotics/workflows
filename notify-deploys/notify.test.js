@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { build, link, row, ROWS, RUN_URL, text } from './fixtures.js'
+import { build, row, ROWS, RUN_URL, text } from './fixtures.js'
 import { InputError, main, run, SlackError } from './notify.js'
 
 test('message: shows the application, the rows in a table and a link to the run', () => {
