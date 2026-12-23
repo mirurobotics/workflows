@@ -11,6 +11,10 @@ on:
         description: Whether the repo is an internal tool with no customers or customer data, so Claude applies fewer rules. Paths that always need a human still do.
         type: boolean
         default: false
+      auto-merge:
+        description: Whether the review gate app merges PRs that need no human, once their checks pass. Needs a workload federation policy on the app for the caller's workflow, the `review-gate` environment, the `REVIEW_GATE_CLIENT_ID` variable, and `hold` as a required check on the default branch. Every caller must grant write permission for `id-token`, even without this.
+        type: boolean
+        default: false
     secrets:
       ANTHROPIC_API_KEY:
         description: Anthropic API key. Set this or CLAUDE_CODE_OAUTH_TOKEN.
@@ -20,17 +24,53 @@ on:
         required: false
 
 jobs:
+  hold:
+    if: inputs.auto-merge && github.event_name == 'pull_request_target'
+    timeout-minutes: 5
+    runs-on: ${{ inputs.runs-on }}
+    environment: review-gate
+    permissions:
+      id-token: write
+    steps:
+      - name: Create app token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.REVIEW_GATE_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Cancel the app's earlier auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_LOGIN: ${{ steps.app.outputs.app-slug }}[bot]
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PULL: ${{ github.event.pull_request.url }}
+        run: |
+          enabled_by=$(gh api "$PULL" --jq '.auto_merge.enabled_by.login // ""')
+          if [ "$enabled_by" = "$APP_LOGIN" ]; then
+            gh pr merge "$PR_URL" --disable-auto
+          fi
+
   comment:
-    if: github.event.pull_request && !github.event.pull_request.draft
+    needs: hold
+    if: ${{ !cancelled() && github.event.pull_request && !github.event.pull_request.draft }}
     timeout-minutes: 20
+    concurrency:
+      group: review-gate-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read
       pull-requests: write
+    outputs:
+      needs-human: ${{ steps.record.outputs.needs-human }}
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
+      FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
       INTERNAL_TOOL: ${{ inputs.internal-tool }}
+      AUTO_MERGE: ${{ inputs.auto-merge }}
     steps:
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +78,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout PR head
+        if: env.FROM_FORK == 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -78,7 +119,38 @@ jobs:
             ${{ steps.prepare.outputs.claude-args }}
 
       - name: Record
+        id: record
         if: ${{ !cancelled() }}
         uses: ./review-gate-src/review-gate/record
         with:
           result: ${{ steps.prepare.outputs.answer || steps.claude.outputs.structured_output }}
+
+  merge:
+    needs: [hold, comment]
+    if: needs.comment.outputs.needs-human == 'false' && github.event.pull_request.base.ref == github.event.repository.default_branch
+    timeout-minutes: 5
+    runs-on: ${{ inputs.runs-on }}
+    environment: review-gate
+    permissions:
+      id-token: write
+    steps:
+      - name: Create app token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.REVIEW_GATE_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Merge once the checks pass
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          decision=$(gh pr view "$PR_URL" --json reviewDecision --jq .reviewDecision)
+          if [ "$decision" = CHANGES_REQUESTED ]; then
+            echo '::notice::A reviewer asked for changes, so a human decides when this merges'
+            exit 0
+          fi
+          gh pr merge "$PR_URL" --auto --squash --match-head-commit "$SHA"

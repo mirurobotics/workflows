@@ -1,3 +1,3 @@
-import { run } from "./notify.js";
+import { run } from './notify.js'
 
-process.exitCode = await run(process.env, console.log);
+process.exitCode = await run(process.env, console.log)
