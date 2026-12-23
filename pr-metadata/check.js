@@ -47,8 +47,7 @@ function checkTitle ({ core, pullRequest, recheck }) {
 }
 
 function checkTaskLabel ({ core, pullRequest, recheck }) {
-  if (!PROJECT_ATTRIBUTION.test(pullRequest.body || '')) return
-  if (pullRequest.labels.some((label) => TASK_LABEL.test(label.name))) return
+  if (!PROJECT_ATTRIBUTION.test(pullRequest.body || '') || pullRequest.labels.some((label) => TASK_LABEL.test(label.name))) return
   core.setFailed(`PR was opened from a Claude project but has no task label. Add a label named \`task: <Claude project name>\`, such as \`task: PR Board\`, then ${recheck}.`)
 }
 
