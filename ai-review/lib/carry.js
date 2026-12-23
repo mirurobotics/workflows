@@ -14,7 +14,8 @@ async function didCarry ({ github, context, core, exec, env = process.env, git }
     git ??= gitClient({ exec, cwd: path.join(env.GITHUB_WORKSPACE, 'pr-head') })
     if (!await hasSameChanges(git, { base: pull.base.sha, lastSha: summary.lastSha, sha: env.SHA })) return false
     const approval = await findApproval(github, context, env, summary.lastSha)
-    if (!approval || await hasReviewCommentsSince(github, context, pull, approval.created_at)) return false
+    if (!approval) return false
+    if (await hasReviewCommentsSince(github, context, pull, approval.created_at)) return false
     await carried({ github, context, env, summary })
     core.info(`The PR's changes are the ones approved at ${summary.lastSha.slice(0, 7)}; the approval carries over`)
     return true
@@ -25,14 +26,17 @@ async function didCarry ({ github, context, core, exec, env = process.env, git }
 }
 
 async function hasSameChanges (git, { base, lastSha, sha }) {
-  if (!lastSha || lastSha === sha || !await isAncestor(git, lastSha, sha)) return false
-  return await ownChanges(git, base, lastSha) === await ownChanges(git, base, sha)
+  if (!lastSha || lastSha === sha) return false
+  if (!await isAncestor(git, lastSha, sha)) return false
+  const reviewed = await ownChanges(git, base, lastSha)
+  return reviewed === await ownChanges(git, base, sha)
 }
 
 async function findApproval (github, context, env, sha) {
   const { data } = await github.rest.repos.listCommitStatusesForRef({ ...context.repo, ref: sha, per_page: 100 })
   const newest = data.find((status) => status.context === env.STATUS_CONTEXT)
-  return newest?.state === 'success' && newest.creator?.login === 'github-actions[bot]' ? newest : null
+  if (newest?.state !== 'success') return null
+  return newest.creator?.login === 'github-actions[bot]' ? newest : null
 }
 
 async function hasReviewCommentsSince (github, context, pull, since) {
