@@ -47,40 +47,18 @@ function message ({ application, version, previousVersion, environment, link, de
   const shownLink = slackUrl({ url: status === 'Success' ? link : '', name: 'link', warn })
   const rows = [
     ['Outcome', `${emoji} ${status}`],
-    ['Version', previousVersion && version && plainText(previousVersion) !== plainText(version) ? `${previousVersion} → ${version}` : version],
+    ['Version', versionText(previousVersion, version)],
     ['Environment', environmentName],
     ['Triggered by', actor],
     ...pairs({ text: details, input: 'details', format: 'Label: value', warn })
   ].filter(([, value]) => value !== '')
-  if (rows.length > TABLE_ROWS) warn(`Dropped ${rows.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
-  const table = {
-    type: 'table',
-    column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
-    rows: fit({ cells: rows.slice(0, TABLE_ROWS).map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
-      richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
-      richTextCell(elements)
-    ])
-  }
-  const linksOf = (extras) => [
-    shownLink && `<${shownLink}|Open ${escape(application)}>`,
-    ...extras,
-    `<${runUrl}|View run>`
-  ].filter(Boolean).join(' · ')
-  const extras = slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`)
-  const keptExtras = extras.filter((_, i) => linksOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
-  if (keptExtras.length < extras.length) {
-    warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
-  }
-  const section = (text) => ({ type: 'section', text: { type: 'mrkdwn', verbatim: true, text } })
+  const table = tableBlock(rows, warn)
+  const links = linksText({ shownLink, application, extraLinks, runUrl, warn })
   return {
     text: escape([environmentName && `[${environmentName}]`, `${status}:`, application, plainText(version)].filter(Boolean).join(' ')),
     unfurl_links: false,
     unfurl_media: false,
-    blocks: [
-      section(`*${escape(application)}*`),
-      table,
-      section(linksOf(keptExtras))
-    ]
+    blocks: [section(`*${escape(application)}*`), table, section(links)]
   }
 }
 
@@ -91,8 +69,26 @@ function outcome (results) {
   return { status: 'Skipped', emoji: '⏭️' }
 }
 
+function versionText (previousVersion, version) {
+  if (!previousVersion || !version) return version
+  if (plainText(previousVersion) === plainText(version)) return version
+  return `${previousVersion} → ${version}`
+}
+
 function plainText (value) {
   return value.replace(MARKDOWN_LINK, '$1')
+}
+
+function tableBlock (rows, warn) {
+  if (rows.length > TABLE_ROWS) warn(`Dropped ${rows.length - TABLE_ROWS} rows to fit Slack's ${TABLE_ROWS}-row limit.`)
+  return {
+    type: 'table',
+    column_settings: [{ is_wrapped: false }, { is_wrapped: true }],
+    rows: fit({ cells: rows.slice(0, TABLE_ROWS).map(([label, value]) => [label, valueElements({ label, value, warn })]), warn }).map(([label, elements]) => [
+      richTextCell([{ type: 'text', text: label, style: { bold: true } }]),
+      richTextCell(elements)
+    ])
+  }
 }
 
 function fit ({ cells, warn }) {
@@ -130,6 +126,24 @@ function valueElements ({ label, value, warn }) {
 
 function richTextCell (elements) {
   return { type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] }
+}
+
+function linksText ({ shownLink, application, extraLinks, runUrl, warn }) {
+  const linksOf = (extras) => [
+    shownLink && `<${shownLink}|Open ${escape(application)}>`,
+    ...extras,
+    `<${runUrl}|View run>`
+  ].filter(Boolean).join(' · ')
+  const extras = slackLinks(extraLinks, warn).map(([text, url]) => `<${url}|${escape(text)}>`)
+  const keptExtras = extras.filter((_, i) => linksOf(extras.slice(0, i + 1)).length <= SECTION_LIMIT)
+  if (keptExtras.length < extras.length) {
+    warn(`Dropped ${extras.length - keptExtras.length} of extra-links to fit Slack's ${SECTION_LIMIT.toLocaleString('en-US')}-character limit.`)
+  }
+  return linksOf(keptExtras)
+}
+
+function section (text) {
+  return { type: 'section', text: { type: 'mrkdwn', verbatim: true, text } }
 }
 
 function slackLinks (text, warn) {
