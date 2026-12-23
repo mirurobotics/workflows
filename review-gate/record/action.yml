@@ -1,15 +1,21 @@
 name: Review gate record
-description: Internal to Miru. Comments whether the PR needs a human, which it does when Claude gave no answer.
+description: Internal to Miru. Comments and labels whether the PR needs a human, which it does when Claude gave no answer.
 
 inputs:
   result:
     description: The answer, from prepare or the Claude session. Empty when Claude failed.
     default: ''
 
+outputs:
+  needs-human:
+    description: Whether the PR needs a human.
+    value: ${{ steps.record.outputs.needs_human }}
+
 runs:
   using: composite
   steps:
     - name: Record
+      id: record
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         ACTION_PATH: ${{ github.action_path }}

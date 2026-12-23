@@ -1,11 +1,11 @@
 name: Review gate prepare
 description: >-
-  Internal to Miru. Collects the PR's description and diff, and answers when a changed
-  path always needs a human. Otherwise gives Claude's prompt and arguments.
+  Internal to Miru. Collects the PR's description and diff, and answers when a fork
+  or a changed path always needs a human. Otherwise gives Claude's prompt and arguments.
 
 outputs:
   answer:
-    description: The answer, when a changed path settles it. Empty when Claude has to decide.
+    description: The answer, when a fork or a changed path settles it. Empty when Claude has to decide.
     value: ${{ steps.prepare.outputs.answer }}
   prompt:
     description: The rules, and where the PR's context is.
