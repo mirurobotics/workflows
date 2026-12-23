@@ -43,11 +43,12 @@ jobs:
       - name: Cancel the app's earlier auto-merge
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_LOGIN: ${{ steps.app.outputs.app-slug }}[bot]
           PR_URL: ${{ github.event.pull_request.html_url }}
           PULL: ${{ github.event.pull_request.url }}
         run: |
           enabled_by=$(gh api "$PULL" --jq '.auto_merge.enabled_by.login // ""')
-          if [ "$enabled_by" = 'miru-review-gate[bot]' ]; then
+          if [ "$enabled_by" = "$APP_LOGIN" ]; then
             gh pr merge "$PR_URL" --disable-auto
           fi
 
