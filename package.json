@@ -8,7 +8,7 @@
     "lint": "tstools lint"
   },
   "devDependencies": {
-    "tstools": "github:mirurobotics/tstools#ee386aeebe0452eb4cfb0472a8a0a1f3670f9d49",
+    "tstools": "github:mirurobotics/tstools#51afe165e7bb75019e989f82af422e66b89ca89d",
     "typescript": "^7.0.2"
   }
 }
