@@ -3,6 +3,16 @@ import test from "node:test";
 
 import { findLoweredCoverage } from "./coverage.js";
 
+function find({ before, after, files }) {
+  const names = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return findLoweredCoverage({
+    git: fakeGit({ base: before, head: after }),
+    files: files ?? [...names].map((filename) => ({ filename })),
+    base: "base",
+    sha: "head",
+  });
+}
+
 function fakeGit(trees) {
   return async (args) => {
     if (args[0] === "show") {
@@ -15,16 +25,6 @@ function fakeGit(trees) {
     );
     return found ? `${name}\n` : "";
   };
-}
-
-function find({ before, after, files }) {
-  const names = new Set([...Object.keys(before), ...Object.keys(after)]);
-  return findLoweredCoverage({
-    git: fakeGit({ base: before, head: after }),
-    files: files ?? [...names].map((filename) => ({ filename })),
-    base: "base",
-    sha: "head",
-  });
 }
 
 const moved = [{ previous_filename: "a/.covgate", filename: "b/.covgate" }];
@@ -42,11 +42,7 @@ test("a lower or unreadable .covgate is found", async () => {
 });
 
 test("a raised, equal or new .covgate is not found", async () => {
-  for (const before of [
-    { "a/.covgate": "89" },
-    { "a/.covgate": "90.0" },
-    {},
-  ]) {
+  for (const before of [{ "a/.covgate": "89" }, { "a/.covgate": "90.0" }, {}]) {
     assert.equal(await find({ before, after: { "a/.covgate": "90" } }), null);
   }
 });

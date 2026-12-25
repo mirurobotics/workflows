@@ -14,20 +14,23 @@ const MIN_COVERAGE_READERS = {
 async function findLoweredCoverage({ git, files, base, sha }) {
   const commits = { git, base, sha };
   for (const file of files) {
-    const oldName = file.previous_filename ?? file.filename;
-    if (path.basename(oldName) === COVGATE) {
-      const lowered = await checkCovgate(commits, oldName, file.filename);
-      if (lowered) return lowered;
-    }
-    for (const name of new Set([oldName, file.filename])) {
-      const lowered = await checkMinCoverage(commits, name);
-      if (lowered) return lowered;
-    }
+    const lowered = await checkFile(commits, file);
+    if (lowered) return lowered;
   }
   return null;
 }
 
+async function checkFile(commits, file) {
+  const oldName = file.previous_filename ?? file.filename;
+  return (
+    (await checkCovgate(commits, oldName, file.filename)) ??
+    (await checkMinCoverage(commits, oldName)) ??
+    (await checkMinCoverage(commits, file.filename))
+  );
+}
+
 async function checkCovgate({ git, base, sha }, oldName, newName) {
+  if (path.basename(oldName) !== COVGATE) return null;
   const before = await readFile(git, base, oldName);
   if (before === null) return null;
   if (await isDeleted({ git, sha }, oldName, newName))
@@ -41,10 +44,8 @@ async function checkCovgate({ git, base, sha }, oldName, newName) {
 async function isDeleted({ git, sha }, oldName, newName) {
   if (!(await exists(git, sha, newName))) return true;
   if (oldName === newName) return false;
-  const movedWithFolder =
-    path.basename(newName) === COVGATE &&
-    !(await exists(git, sha, path.dirname(oldName)));
-  return !movedWithFolder;
+  if (path.basename(newName) !== COVGATE) return true;
+  return exists(git, sha, path.dirname(oldName));
 }
 
 async function checkMinCoverage({ git, base, sha }, name) {
@@ -89,10 +90,10 @@ function toPercent(value) {
 
 const isLower = (after, before) => !(after >= before);
 
-const exists = async (git, commit, name) =>
-  (await git(["ls-tree", "--name-only", commit, "--", name])) !== "";
-
 const readFile = async (git, commit, name) =>
   (await exists(git, commit, name)) ? git(["show", `${commit}:${name}`]) : null;
+
+const exists = async (git, commit, name) =>
+  (await git(["ls-tree", "--name-only", commit, "--", name])) !== "";
 
 export { findLoweredCoverage };
