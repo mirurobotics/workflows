@@ -48,8 +48,9 @@ async function isDeleted({ git, sha }, oldName, newName) {
 }
 
 async function checkMinCoverage({ git, base, sha }, name) {
-  const read = MIN_COVERAGE_READERS[path.basename(name)];
-  if (!read) return null;
+  const file = path.basename(name);
+  if (!Object.hasOwn(MIN_COVERAGE_READERS, file)) return null;
+  const read = MIN_COVERAGE_READERS[file];
   const before = minCoverage(read, await readFile(git, base, name));
   const after = minCoverage(read, await readFile(git, sha, name));
   return isLower(after, before)
