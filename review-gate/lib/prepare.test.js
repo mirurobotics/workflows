@@ -31,7 +31,7 @@ async function runPrepare({
   const git = async (args) => {
     calls.push(args);
     if (args[0] === "merge-base") return `${MERGE_BASE}\n`;
-    if (args[0] === "ls-tree") return `${args.at(-1)}\n`;
+    if (args[0] === "ls-tree") return `100644 blob 0\t${args.at(-1)}\n`;
     if (args[0] === "show") {
       assert.ok(args[1] in shown, args[1]);
       return shown[args[1]];

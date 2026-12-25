@@ -3,27 +3,30 @@ import test from "node:test";
 
 import { findLoweredCoverage } from "./coverage.js";
 
-function find({ before, after, files }) {
+function find({ before, after, files, links = [] }) {
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
   return findLoweredCoverage({
-    git: fakeGit({ base: before, head: after }),
+    git: fakeGit({ base: before, head: after }, links),
     files: files ?? [...names].map((filename) => ({ filename })),
     base: "base",
     sha: "head",
   });
 }
 
-function fakeGit(trees) {
+function fakeGit(trees, links) {
   return async (args) => {
     if (args[0] === "show") {
       const [commit, name] = args[1].split(":");
       return trees[commit][name];
     }
-    const [commit, , name] = args.slice(2);
-    const found = Object.keys(trees[commit]).some(
-      (file) => file === name || file.startsWith(`${name}/`),
-    );
-    return found ? `${name}\n` : "";
+    const [, commit, , name] = args;
+    if (name in trees[commit]) {
+      const mode = links.includes(`${commit}:${name}`) ? "120000" : "100644";
+      return `${mode} blob 0\t${name}\n`;
+    }
+    const names = Object.keys(trees[commit]);
+    const isFolder = names.some((file) => file.startsWith(`${name}/`));
+    return isFolder ? `040000 tree 0\t${name}\n` : "";
   };
 }
 
@@ -92,7 +95,6 @@ test("a .covgate renamed to another name counts as deleted", async () => {
 });
 
 const CONFIGS = {
-  "gotools.yaml": (min) => `min_coverage: ${min} # floor\nlint:\n  paths: a\n`,
   "rusttools.toml": (min) => `min_coverage = ${min} # floor\n[labels]\na = 1\n`,
   "pytools.toml": (min) => `min_coverage = ${min}\n`,
   "tstools.json": (min) => `{ "min_coverage": ${min} }`,
@@ -138,8 +140,7 @@ test("a missing min_coverage or config file counts as the tools' default of 80",
 
 test("a min_coverage that can't be read is found", async () => {
   for (const [name, text] of [
-    ["gotools.yaml", "{ min_coverage: 95 }\n"],
-    ["gotools.yaml", "min_coverage: 95\nmin_coverage: 80\n"],
+    ["pytools.toml", "min_coverage = 95\nmin_coverage = 80\n"],
     ["rusttools.toml", "[labels]\nmin_coverage = 95\n"],
     ["rusttools.toml", 'a = [\n  ["b"],\n]\nmin_coverage = 95\n'],
     ["tstools.json", "{"],
@@ -153,13 +154,47 @@ test("a min_coverage that can't be read is found", async () => {
 });
 
 test("a comment about min_coverage doesn't count as setting it", async () => {
-  for (const name of ["gotools.yaml", "rusttools.toml"]) {
-    const comment = "# min_coverage defaults to 80\n";
-    assert.equal(
-      await find({ before: { [name]: "" }, after: { [name]: comment } }),
-      null,
-    );
+  assert.equal(
+    await find({
+      before: { "rusttools.toml": "" },
+      after: { "rusttools.toml": "# min_coverage defaults to 80\n" },
+    }),
+    null,
+  );
+});
+
+test("a quoted min_coverage key is read", async () => {
+  for (const key of ['"min_coverage"', "'min_coverage'"]) {
+    const change = (after) =>
+      find({
+        before: { "pytools.toml": `${key} = 90\n` },
+        after: { "pytools.toml": `${key} = ${after}\n` },
+      });
+    assert.equal(await change(90), null);
+    assert.equal((await change(85))?.name, "pytools.toml");
   }
+});
+
+test("a link counts as unreadable", async () => {
+  for (const [name, text] of [
+    ["a/.covgate", "90"],
+    ["rusttools.toml", ""],
+  ]) {
+    const lowered = await find({
+      before: { [name]: text },
+      after: { [name]: text },
+      links: [`head:${name}`],
+    });
+    assert.equal(lowered?.name, name);
+  }
+});
+
+test("every changed file is checked", async () => {
+  const lowered = await find({
+    before: { "a/.covgate": "90", "b/.covgate": "90" },
+    after: { "a/.covgate": "95", "b/.covgate": "85" },
+  });
+  assert.equal(lowered?.name, "b/.covgate");
 });
 
 test("a renamed config file is compared under its old name", async () => {
@@ -167,6 +202,15 @@ test("a renamed config file is compared under its old name", async () => {
     before: { "rusttools.toml": "min_coverage = 90\n" },
     after: { "old.toml": "min_coverage = 90\n" },
     files: [{ previous_filename: "rusttools.toml", filename: "old.toml" }],
+  });
+  assert.equal(lowered?.name, "rusttools.toml");
+});
+
+test("a file renamed to a config file is compared under its new name", async () => {
+  const lowered = await find({
+    before: { "old.toml": "min_coverage = 70\n" },
+    after: { "rusttools.toml": "min_coverage = 70\n" },
+    files: [{ previous_filename: "old.toml", filename: "rusttools.toml" }],
   });
   assert.equal(lowered?.name, "rusttools.toml");
 });

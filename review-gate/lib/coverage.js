@@ -1,10 +1,9 @@
 import path from "node:path";
 
 const COVGATE = ".covgate";
-const LOWEST_MIN_COVERAGE = 80;
+const DEFAULT_MIN_COVERAGE = 80;
 
 const MIN_COVERAGE_READERS = {
-  "gotools.yaml": readYaml,
   "rusttools.toml": readToml,
   "pytools.toml": readToml,
   "tstools.json": (text) => JSON.parse(text).min_coverage,
@@ -23,8 +22,11 @@ async function checkFile(commits, file) {
   const oldName = file.previous_filename ?? file.filename;
   const covgate = await checkCovgate(commits, oldName, file.filename);
   if (covgate) return covgate;
-  const oldConfig = await checkMinCoverage(commits, oldName);
-  return oldConfig ?? checkMinCoverage(commits, file.filename);
+  for (const name of new Set([oldName, file.filename])) {
+    const config = await checkMinCoverage(commits, name);
+    if (config) return config;
+  }
+  return null;
 }
 
 async function checkCovgate({ git, base, sha }, oldName, newName) {
@@ -58,34 +60,23 @@ async function checkMinCoverage({ git, base, sha }, name) {
 }
 
 function minCoverage(read, text) {
-  if (text === null) return LOWEST_MIN_COVERAGE;
+  if (text === null) return DEFAULT_MIN_COVERAGE;
   try {
-    return toPercent(read(text) ?? LOWEST_MIN_COVERAGE);
+    return toPercent(read(text) ?? DEFAULT_MIN_COVERAGE);
   } catch {
     return NaN;
   }
 }
 
 function readToml(text) {
-  const source = withoutComments(text);
-  const value = readKey(source, /^\s*["']?min_coverage["']?\s*=(.*)$/);
-  const inTable = /^\s*\[/m.test(source.split("min_coverage")[0]);
-  return value !== null && inTable ? NaN : value;
-}
-
-function readYaml(text) {
-  return readKey(withoutComments(text), /^["']?min_coverage["']?\s*:(.*)$/);
-}
-
-const withoutComments = (text) => text.replace(/#.*/g, "");
-
-function readKey(source, pattern) {
-  const lines = source
-    .split(/\r?\n/)
-    .filter((line) => line.includes("min_coverage"));
-  if (lines.length === 0) return null;
-  if (lines.length > 1) return NaN;
-  return lines[0].match(pattern)?.[1] ?? NaN;
+  const source = text.replace(/#.*/g, "");
+  const beforeKey = source.split("min_coverage")[0];
+  if (beforeKey === source) return null;
+  if (/^\s*\[/m.test(beforeKey)) return NaN;
+  const lines = source.split(/\r?\n/);
+  const keys = lines.filter((line) => line.includes("min_coverage"));
+  if (keys.length > 1) return NaN;
+  return keys[0].match(/^\s*["']?min_coverage["']?\s*=(.*)$/)?.[1] ?? NaN;
 }
 
 function toPercent(value) {
@@ -95,10 +86,15 @@ function toPercent(value) {
 
 const isLower = (after, before) => !(after >= before);
 
-const readFile = async (git, commit, name) =>
-  (await exists(git, commit, name)) ? git(["show", `${commit}:${name}`]) : null;
+async function readFile(git, commit, name) {
+  const entry = await treeEntry(git, commit, name);
+  if (entry === "") return null;
+  return entry.startsWith("100") ? git(["show", `${commit}:${name}`]) : NaN;
+}
 
 const exists = async (git, commit, name) =>
-  (await git(["ls-tree", "--name-only", commit, "--", name])) !== "";
+  (await treeEntry(git, commit, name)) !== "";
+
+const treeEntry = (git, commit, name) => git(["ls-tree", commit, "--", name]);
 
 export { findLoweredCoverage };
