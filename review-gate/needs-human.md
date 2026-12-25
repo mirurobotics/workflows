@@ -16,7 +16,7 @@ A human is needed when the PR does any of these:
 8. Makes a product or design decision that a person should make: new user-facing behavior, a new module, resource or abstraction that later work will copy, or a real choice between approaches.
 9. Changes production infrastructure: cloud resources, DNS, deploy pipelines.
 10. Changes what Miru tells the public about its prices, security, legal terms or customers, or publishes a blog post.
-11. Is the first PR of a change that will be repeated across many files, resources or repos in later PRs, whatever its kind, tests and refactors included. Signs are a description that says others will follow this shape, or that calls this PR the first or the exemplar. If it says other resources or repos get the same change but links no earlier PR for it, treat it as the first. A PR that repeats an earlier PR it links is not the first. Neither is one that only splits a single change into parts.
+11. Is the first PR of a change that later PRs will repeat across many files, resources or repos, whatever its kind, tests and refactors included. Signs are a description that says others will follow this shape, or that calls this PR the first or the exemplar. A PR that repeats an earlier one counts as the first until that one has merged: its change is on the base branch or, if it is in another repo, the description says it merged. Parts of one change that each do different work are not a repeat.
 
 If you are told the repo is an internal tool, apply only rules 1, 6, 7 and 11. If none applies, no human is needed, even if the PR isn't in the list below.
 
