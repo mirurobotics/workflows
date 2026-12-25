@@ -4,6 +4,7 @@ import path from "node:path";
 import { writePullContext } from "../../ai-review/lib/collect.js";
 import { gitClient } from "../../ai-review/lib/diff.js";
 import { PHASES } from "../../ai-review/lib/plan.js";
+import { findLoweredCoverage } from "./coverage.js";
 import { findAlwaysHuman } from "./paths.js";
 
 const RULES = path.join(import.meta.dirname, "..", "needs-human.md");
@@ -37,7 +38,7 @@ async function prepare({ context, core, exec, env = process.env, git }) {
   }
   git ??= gitClient({ exec, cwd: path.join(env.GITHUB_WORKSPACE, "pr-head") });
   const dir = path.join(env.GITHUB_WORKSPACE, "review-gate-context");
-  const { files } = await writePullContext({
+  const { base, files } = await writePullContext({
     git,
     dir,
     pull: context.payload.pull_request,
@@ -47,7 +48,15 @@ async function prepare({ context, core, exec, env = process.env, git }) {
   if (match) {
     askForHuman(
       core,
-      `Changes \`${match.name.replace(/[`\r\n]/g, "?")}\`. A human always reviews ${match.area}.`,
+      `Changes ${codeSpan(match.name)}. A human always reviews ${match.area}.`,
+    );
+    return;
+  }
+  const lowered = await findLoweredCoverage({ git, files, base, sha: env.SHA });
+  if (lowered) {
+    askForHuman(
+      core,
+      `${lowered.action} ${codeSpan(lowered.name)}. A human always reviews lower coverage minimums.`,
     );
     return;
   }
@@ -58,6 +67,8 @@ async function prepare({ context, core, exec, env = process.env, git }) {
   );
   core.setOutput("claude_args", CLAUDE_ARGS);
 }
+
+const codeSpan = (name) => `\`${name.replace(/[`\r\n]/g, "?")}\``;
 
 function askForHuman(core, reason) {
   core.setOutput(
