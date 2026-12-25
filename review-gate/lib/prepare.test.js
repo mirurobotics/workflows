@@ -32,7 +32,10 @@ async function runPrepare({
     calls.push(args);
     if (args[0] === "merge-base") return `${MERGE_BASE}\n`;
     if (args[0] === "ls-tree") return `${args.at(-1)}\n`;
-    if (args[0] === "show") return shown[args[1]];
+    if (args[0] === "show") {
+      assert.ok(args[1] in shown, args[1]);
+      return shown[args[1]];
+    }
     return args.includes("--numstat") ? numstat : "diff --git a/f b/f\n";
   };
   await prepare({

@@ -4,8 +4,7 @@ const COVGATE = ".covgate";
 const LOWEST_MIN_COVERAGE = 80;
 
 const MIN_COVERAGE_READERS = {
-  "gotools.yaml": (text) =>
-    readKey(text, /^(?:min_coverage|"min_coverage"|'min_coverage')\s*:(.*)$/gm),
+  "gotools.yaml": readYaml,
   "rusttools.toml": readToml,
   "pytools.toml": readToml,
   "tstools.json": (text) => JSON.parse(text).min_coverage,
@@ -68,18 +67,25 @@ function minCoverage(read, text) {
 }
 
 function readToml(text) {
-  const topLevel = text.split(/^\s*\[/m)[0];
-  return readKey(
-    topLevel,
-    /^\s*(?:min_coverage|"min_coverage"|'min_coverage')\s*=(.*)$/gm,
-  );
+  const source = withoutComments(text);
+  const value = readKey(source, /^\s*["']?min_coverage["']?\s*=(.*)$/);
+  const inTable = /^\s*\[/m.test(source.split("min_coverage")[0]);
+  return value !== null && inTable ? NaN : value;
 }
 
-function readKey(text, pattern) {
-  const values = [...text.matchAll(pattern)].map((match) => match[1]);
-  if (values.length > 1) return NaN;
-  if (values.length === 1) return values[0].replace(/#.*/, "");
-  return text.includes("min_coverage") ? NaN : null;
+function readYaml(text) {
+  return readKey(withoutComments(text), /^["']?min_coverage["']?\s*:(.*)$/);
+}
+
+const withoutComments = (text) => text.replace(/#.*/g, "");
+
+function readKey(source, pattern) {
+  const lines = source
+    .split(/\r?\n/)
+    .filter((line) => line.includes("min_coverage"));
+  if (lines.length === 0) return null;
+  if (lines.length > 1) return NaN;
+  return lines[0].match(pattern)?.[1] ?? NaN;
 }
 
 function toPercent(value) {

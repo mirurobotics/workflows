@@ -141,13 +141,24 @@ test("a min_coverage that can't be read is found", async () => {
     ["gotools.yaml", "{ min_coverage: 95 }\n"],
     ["gotools.yaml", "min_coverage: 95\nmin_coverage: 80\n"],
     ["rusttools.toml", "[labels]\nmin_coverage = 95\n"],
+    ["rusttools.toml", 'a = [\n  ["b"],\n]\nmin_coverage = 95\n'],
     ["tstools.json", "{"],
   ]) {
     const lowered = await find({
-      before: { [name]: CONFIGS[name](90) },
+      before: { [name]: CONFIGS[name](80) },
       after: { [name]: text },
     });
     assert.equal(lowered?.name, name, text);
+  }
+});
+
+test("a comment about min_coverage doesn't count as setting it", async () => {
+  for (const name of ["gotools.yaml", "rusttools.toml"]) {
+    const comment = "# min_coverage defaults to 80\n";
+    assert.equal(
+      await find({ before: { [name]: "" }, after: { [name]: comment } }),
+      null,
+    );
   }
 });
 
