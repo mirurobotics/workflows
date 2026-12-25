@@ -20,23 +20,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test the AI review scripts
-        run: node --test ai-review/lib/*.test.js
+      - name: Setup Node
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
 
-      - name: Test the review gate scripts
-        run: node --test review-gate/lib/*.test.js
+      - name: Install Dependencies
+        run: npm ci
 
-      - name: Test the PR metadata check
-        run: node --test pr-metadata/*.test.js
-
-      - name: Test the release summary script
-        run: node --test release-summary/*.test.js
-
-      - name: Test the shell lint script
-        run: node --test surface-lint/*.test.js
-
-      - name: Test the notify-deploys action
-        run: node --test notify-deploys/*.test.js
+      - name: Run Tests & Check Coverage
+        run: npm test
 
   surface-lint:
     uses: ./.github/workflows/surface-lint.yml
