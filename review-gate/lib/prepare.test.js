@@ -15,6 +15,7 @@ async function runPrepare({
   internalTool = "false",
   fromFork = "false",
   numstat = "1\t0\tsrc/a.ts\0",
+  shown = {},
 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "prepare-"));
   const outputs = {};
@@ -30,6 +31,11 @@ async function runPrepare({
   const git = async (args) => {
     calls.push(args);
     if (args[0] === "merge-base") return `${MERGE_BASE}\n`;
+    if (args[0] === "ls-tree") return `100644 blob 0\t${args.at(-1)}\n`;
+    if (args[0] === "show") {
+      assert.ok(args[1] in shown, args[1]);
+      return shown[args[1]];
+    }
     return args.includes("--numstat") ? numstat : "diff --git a/f b/f\n";
   };
   await prepare({
@@ -122,6 +128,24 @@ test("an always-human path answers without Claude, even in an internal tool", as
     rule: null,
     reason:
       "Changes `.github/workflows/ci.yml`. A human always reviews CI and GitHub settings.",
+  });
+  assert.equal(outputs.prompt, undefined);
+});
+
+test("a lowered coverage minimum answers without Claude, even in an internal tool", async () => {
+  const { outputs } = await runPrepare({
+    internalTool: "true",
+    numstat: "1\t1\tsrc/.covgate\0",
+    shown: {
+      [`${MERGE_BASE}:src/.covgate`]: "90\n",
+      [`${HEAD}:src/.covgate`]: "80\n",
+    },
+  });
+  assert.deepEqual(JSON.parse(outputs.answer), {
+    needs_human: true,
+    rule: null,
+    reason:
+      "Lowers the coverage minimum in `src/.covgate`. A human always reviews lower coverage minimums.",
   });
   assert.equal(outputs.prompt, undefined);
 });
