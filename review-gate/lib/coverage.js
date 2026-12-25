@@ -22,11 +22,10 @@ async function findLoweredCoverage({ git, files, base, sha }) {
 
 async function checkFile(commits, file) {
   const oldName = file.previous_filename ?? file.filename;
-  return (
-    (await checkCovgate(commits, oldName, file.filename)) ??
-    (await checkMinCoverage(commits, oldName)) ??
-    (await checkMinCoverage(commits, file.filename))
-  );
+  const covgate = await checkCovgate(commits, oldName, file.filename);
+  if (covgate) return covgate;
+  const oldConfig = await checkMinCoverage(commits, oldName);
+  return oldConfig ?? checkMinCoverage(commits, file.filename);
 }
 
 async function checkCovgate({ git, base, sha }, oldName, newName) {
