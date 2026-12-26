@@ -9,7 +9,7 @@
     "test": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info && tstools covgate"
   },
   "devDependencies": {
-    "tstools": "github:mirurobotics/tstools#9757e27573cc4bca321b75e3a89da23dcf35ddd1",
+    "tstools": "github:mirurobotics/tstools#2ef78c42bca54e73687ff4d6a145dc0f94508dae",
     "typescript": "^7.0.2"
   }
 }
